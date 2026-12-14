@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>小記帳</title>
+  <meta name="description" content="簡單、離線可用的手機記賬本。快速記一筆、分類統計、多帳戶與備份。">
+  <meta name="theme-color" content="#0f9d76" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101512" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="小記帳">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <main id="main">
+      <!-- 總覽 -->
+      <section class="view is-active" id="view-home" data-view="home">
+        <header class="page-head">
+          <div>
+            <p class="eyebrow">小記帳</p>
+            <h1 id="home-month-label">本月</h1>
+          </div>
+          <div class="month-nav" aria-label="切換月份">
+            <button type="button" data-month-step="-1" aria-label="上個月">‹</button>
+            <button type="button" data-month-step="1" aria-label="下個月">›</button>
+          </div>
+        </header>
+
+        <section class="summary-card" aria-label="本月收支摘要">
+          <div class="summary-card__top">
+            <span class="summary-card__label">當月支出</span>
+            <span class="summary-card__count" id="home-count">0 筆</span>
+          </div>
+          <div class="summary-card__amount" id="home-expense">NT$0</div>
+          <div class="summary-card__row">
+            <div>
+              <span>收入</span>
+              <strong id="home-income">NT$0</strong>
+            </div>
+            <div>
+              <span>結餘</span>
+              <strong id="home-balance">NT$0</strong>
+            </div>
+          </div>
+        </section>
+
+        <div class="section-head">
+          <h2>帳戶 <span class="unit" id="home-currency">NT$</span></h2>
+          <button type="button" class="link-btn" data-go="settings">管理</button>
+        </div>
+        <div class="account-strip" id="home-accounts" aria-label="帳戶餘額"></div>
+
+        <div class="section-head">
+          <h2>最近紀錄</h2>
+          <button type="button" class="link-btn" data-go="detail">查看全部</button>
+        </div>
+        <ul class="tx-list" id="home-recent"></ul>
+      </section>
+
+      <!-- 明細 -->
+      <section class="view" id="view-detail" data-view="detail">
+        <header class="page-head page-head--simple">
+          <div>
+            <p class="eyebrow">所有收支</p>
+            <h1>明細</h1>
+          </div>
+          <span class="pill-count" id="detail-count">0 筆</span>
+        </header>
+
+        <div class="search-field">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.2-3.2"></path></svg>
+          <input id="detail-search" type="search" placeholder="搜尋備註、分類、帳戶或金額" autocomplete="off" aria-label="搜尋紀錄">
+        </div>
+
+        <div class="filters">
+          <div class="chips" id="detail-type-chips" role="group" aria-label="篩選收支類型">
+            <button type="button" class="chip is-active" data-detail-type="all">全部</button>
+            <button type="button" class="chip" data-detail-type="expense">支出</button>
+            <button type="button" class="chip" data-detail-type="income">收入</button>
+          </div>
+          <select id="detail-month" class="select" aria-label="篩選月份"></select>
+        </div>
+
+        <ul class="tx-list" id="detail-list"></ul>
+      </section>
+
+      <!-- 統計 -->
+      <section class="view" id="view-stats" data-view="stats">
+        <header class="page-head">
+          <div>
+            <p class="eyebrow">收支分析</p>
+            <h1 id="stats-month-label">本月</h1>
+          </div>
+          <div class="month-nav" aria-label="切換月份">
+            <button type="button" data-month-step="-1" aria-label="上個月">‹</button>
+            <button type="button" data-month-step="1" aria-label="下個月">›</button>
+          </div>
+        </header>
+
+        <div class="segmented segmented--view" id="stats-type" role="group" aria-label="統計類型">
+          <button type="button" class="is-active" data-stats-type="expense">支出</button>
+          <button type="button" data-stats-type="income">收入</button>
+        </div>
+
+        <section class="card chart-card">
+          <div class="section-head section-head--inside">
+            <h2>分類佔比</h2>
+          </div>
+          <div class="chart-wrap" id="stats-chart"></div>
+          <ul class="legend" id="stats-legend"></ul>
+        </section>
+
+        <section class="card">
+          <div class="section-head section-head--inside">
+            <h2>每日趨勢</h2>
+            <span class="muted" id="stats-bars-caption"></span>
+          </div>
+          <div class="bars" id="stats-bars"></div>
+        </section>
+
+        <div class="metric-grid" id="stats-mini"></div>
+      </section>
+
+      <!-- 設定 -->
+      <section class="view" id="view-settings" data-view="settings">
+        <header class="page-head page-head--simple">
+          <div>
+            <p class="eyebrow">個人化與資料</p>
+            <h1>設定</h1>
+          </div>
+          <span class="pill-count pill-count--soft">只存在本機</span>
+        </header>
+
+        <section class="card">
+          <div class="section-head section-head--inside">
+            <h2>帳戶</h2>
+            <button type="button" class="link-btn" id="add-account">＋ 新增帳戶</button>
+          </div>
+          <div id="settings-accounts" class="manage-list"></div>
+          <p class="hint">帳戶餘額＝初始餘額＋收入－支出。信用卡消費會顯示為負餘額（欠款）。還有紀錄的帳戶不可刪除。</p>
+        </section>
+
+        <section class="card">
+          <div class="section-head section-head--inside">
+            <h2>分類</h2>
+            <button type="button" class="link-btn" id="add-category">＋ 新增分類</button>
+          </div>
+          <div id="settings-cats"></div>
+          <p class="hint">已被紀錄使用的分類不可刪除；點一下分類可以改名或換圖示。</p>
+        </section>
+
+        <section class="card">
+          <div class="section-head section-head--inside">
+            <h2>偏好</h2>
+          </div>
+          <label class="field field--inline">
+            <span>貨幣符號</span>
+            <select id="currency-select" class="select">
+              <option value="NT$">NT$（新台幣）</option>
+              <option value="HK$">HK$（港幣）</option>
+              <option value="¥">¥（人民幣／日圓）</option>
+              <option value="$">$（美元）</option>
+              <option value="€">€（歐元）</option>
+              <option value="£">£（英鎊）</option>
+            </select>
+          </label>
+        </section>
+
+        <section class="card">
+          <div class="section-head section-head--inside">
+            <h2>資料</h2>
+          </div>
+          <div class="data-actions">
+            <label class="field field--inline">
+              <span>CSV 範圍</span>
+              <select id="export-scope" class="select">
+                <option value="all">全部紀錄</option>
+                <option value="month">本月</option>
+              </select>
+            </label>
+            <div class="button-row">
+              <button type="button" class="btn btn--ghost" id="export-csv">匯出 CSV</button>
+              <button type="button" class="btn btn--ghost" id="backup-json">備份 JSON</button>
+              <label class="btn btn--ghost file-btn">
+                還原備份<input type="file" id="restore-input" accept="application/json,.json" hidden>
+              </label>
+            </div>
+          </div>
+          <p class="hint">記帳資料只存在這台裝置的瀏覽器裡，不會上傳。建議定期備份；還原會覆蓋目前所有資料。</p>
+          <button type="button" class="btn btn--danger-text btn--block" id="clear-data">清除所有資料</button>
+        </section>
+
+        <section class="card" id="install-card">
+          <div class="section-head section-head--inside">
+            <h2>安裝到主畫面</h2>
+          </div>
+          <p class="hint" id="install-hint">把「小記帳」加到主畫面後，就能像一般 App 一樣全螢幕、離線使用。</p>
+          <button type="button" class="btn btn--primary btn--block" id="install-btn" hidden>安裝 App</button>
+        </section>
+
+        <p class="app-foot">小記帳 v1.0 · 離線可用 · 資料留在本機</p>
+      </section>
+    </main>
+
+    <button type="button" class="fab" id="fab" aria-label="記一筆">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+      <span>記一筆</span>
+    </button>
+
+    <nav class="tabbar" aria-label="主要導覽">
+      <button type="button" class="tab is-active" data-tab="home" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5.5 9.5V20h13V9.5"></path><path d="M9.5 20v-5.5h5V20"></path></svg>
+        <span>總覽</span>
+      </button>
+      <button type="button" class="tab" data-tab="detail">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"></path><circle cx="4" cy="6" r="1.1" fill="currentColor" stroke="none"></circle><circle cx="4" cy="12" r="1.1" fill="currentColor" stroke="none"></circle><circle cx="4" cy="18" r="1.1" fill="currentColor" stroke="none"></circle></svg>
+        <span>明細</span>
+      </button>
+      <button type="button" class="tab" data-tab="stats">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>
+        <span>統計</span>
+      </button>
+      <button type="button" class="tab" data-tab="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.95 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.88 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.95a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.88.34H9A1.7 1.7 0 0 0 10.03 3V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.88V9c0 .7.4 1.33 1.03 1.56H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.44z"></path></svg>
+        <span>設定</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 記一筆 -->
+  <div class="modal" id="entry-modal" aria-hidden="true">
+    <div class="modal__backdrop" data-close="entry-modal"></div>
+    <div class="modal__panel sheet" role="dialog" aria-modal="true" aria-labelledby="entry-title">
+      <div class="sheet__grab" aria-hidden="true"></div>
+      <div class="sheet__head">
+        <h2 id="entry-title">新增支出</h2>
+        <button type="button" class="icon-btn" data-close="entry-modal" aria-label="關閉">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+        </button>
+      </div>
+      <form id="entry-form" novalidate>
+        <div class="segmented" id="entry-type" role="group" aria-label="收支類型">
+          <button type="button" class="is-active" data-entry-type="expense">支出</button>
+          <button type="button" data-entry-type="income">收入</button>
+        </div>
+        <label class="amount-field">
+          <span class="amount-field__currency" id="entry-currency">NT$</span>
+          <input id="entry-amount" type="text" inputmode="decimal" placeholder="0" autocomplete="off" enterkeyhint="done" aria-label="金額">
+        </label>
+        <p class="field-error" id="entry-error" role="alert"></p>
+        <div class="form-section">
+          <div class="form-label">分類</div>
+          <div id="entry-cats" class="cat-grid"></div>
+        </div>
+        <div class="form-section">
+          <div class="form-label">帳戶</div>
+          <div id="entry-accounts" class="chips chips--wrap"></div>
+        </div>
+        <div class="form-row">
+          <label class="field">
+            <span>日期</span>
+            <input id="entry-date" type="date">
+          </label>
+          <label class="field">
+            <span>備註</span>
+            <input id="entry-note" type="text" maxlength="60" placeholder="例如：午餐、通勤" autocomplete="off">
+          </label>
+        </div>
+        <div class="sheet__actions">
+          <button type="button" id="entry-delete" class="btn btn--danger-text" hidden>刪除</button>
+          <button type="submit" class="btn btn--primary" id="entry-save">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 帳戶 -->
+  <div class="modal" id="account-modal" aria-hidden="true">
+    <div class="modal__backdrop" data-close="account-modal"></div>
+    <div class="modal__panel dialog" role="dialog" aria-modal="true" aria-labelledby="account-title">
+      <h2 id="account-title">新增帳戶</h2>
+      <form id="account-form" novalidate>
+        <label class="field">
+          <span>名稱</span>
+          <input id="account-name" type="text" maxlength="20" placeholder="例如：現金" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>類型</span>
+          <select id="account-type" class="select">
+            <option value="cash">現金</option>
+            <option value="bank">銀行</option>
+            <option value="credit">信用卡</option>
+            <option value="other">其他</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>初始餘額</span>
+          <input id="account-initial" type="text" inputmode="decimal" placeholder="0" autocomplete="off">
+        </label>
+        <p class="hint">信用卡的消費會顯示為負餘額（欠款）；初始餘額可填負數。</p>
+        <p class="field-error" id="account-error" role="alert"></p>
+        <div class="dialog__actions">
+          <button type="button" class="btn btn--ghost" data-close="account-modal">取消</button>
+          <button type="submit" class="btn btn--primary">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 分類 -->
+  <div class="modal" id="category-modal" aria-hidden="true">
+    <div class="modal__backdrop" data-close="category-modal"></div>
+    <div class="modal__panel dialog" role="dialog" aria-modal="true" aria-labelledby="category-title">
+      <h2 id="category-title">新增分類</h2>
+      <form id="category-form" novalidate>
+        <div class="form-row form-row--tight">
+          <label class="field field--emoji">
+            <span>圖示</span>
+            <input id="category-emoji" type="text" maxlength="8" placeholder="🍱" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>名稱</span>
+            <input id="category-name" type="text" maxlength="12" placeholder="例如：早餐" autocomplete="off">
+          </label>
+        </div>
+        <label class="field">
+          <span>類型</span>
+          <select id="category-type" class="select">
+            <option value="expense">支出</option>
+            <option value="income">收入</option>
+          </select>
+        </label>
+        <p class="field-error" id="category-error" role="alert"></p>
+        <div class="dialog__actions">
+          <button type="button" class="btn btn--ghost" data-close="category-modal">取消</button>
+          <button type="submit" class="btn btn--primary">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 確認 -->
+  <div class="modal" id="confirm-modal" aria-hidden="true">
+    <div class="modal__backdrop" data-close="confirm-modal"></div>
+    <div class="modal__panel dialog dialog--confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">確認</h2>
+      <p class="confirm-message" id="confirm-message"></p>
+      <div class="dialog__actions">
+        <button type="button" class="btn btn--ghost" id="confirm-cancel">取消</button>
+        <button type="button" class="btn btn--danger" id="confirm-ok">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
