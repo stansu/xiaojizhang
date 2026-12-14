@@ -253,6 +253,18 @@
     return state.categories.find((c) => c.type === type) || null;
   }
 
+  function txCountsInStats(tx) {
+    const category = getCategory(tx.categoryId);
+    return !category || !category.excludeFromStats;
+  }
+
+  function excludedCategoryNames(list) {
+    return [...new Set(list.map((tx) => {
+      const category = getCategory(tx.categoryId);
+      return category ? category.name : '未分類';
+    }))];
+  }
+
   /* ---------------- 資料存取 ---------------- */
   function defaultState(epoch = EPOCH) {
     return {
@@ -261,7 +273,7 @@
       currency: 'NT$',
       currencyUpdatedAt: epoch,
       accounts: DEFAULT_ACCOUNTS.map((a) => ({ ...a, updatedAt: epoch })),
-      categories: DEFAULT_CATEGORIES.map((c) => ({ ...c, updatedAt: epoch })),
+      categories: DEFAULT_CATEGORIES.map((c) => ({ ...c, updatedAt: epoch, excludeFromStats: false })),
       transactions: [],
       removed: { transactions: {}, accounts: {}, categories: {} },
     };
@@ -344,7 +356,7 @@
 
   function fallbackAccountFor(removedMap, epoch) {
     const fallback = DEFAULT_ACCOUNTS.find((item) => !removedMap[item.id]);
-    if (fallback) return { ...fallback, updatedAt: epoch };
+    if (fallback) return { ...fallback, updatedAt: epoch, excludeFromStats: false };
     return {
       id: `acc-fallback-${String(epoch).replace(/[^0-9]/g, '')}`,
       name: '現金',
@@ -356,13 +368,14 @@
 
   function fallbackCategoryFor(type, removedMap, epoch) {
     const fallback = DEFAULT_CATEGORIES.find((item) => item.type === type && !removedMap[item.id]);
-    if (fallback) return { ...fallback, updatedAt: epoch };
+    if (fallback) return { ...fallback, updatedAt: epoch, excludeFromStats: false };
     return {
       id: `cat-fallback-${type}-${String(epoch).replace(/[^0-9]/g, '')}`,
       name: type === 'expense' ? '其他' : '其他收入',
       emoji: type === 'expense' ? '📦' : '🪙',
       type,
       updatedAt: epoch,
+      excludeFromStats: false,
     };
   }
 
@@ -412,6 +425,7 @@
         };
         category.updatedAt = normalizeTimestamp(item.updatedAt, null) ||
           (isDefaultCategory(category) ? EPOCH : (migrationTime || EPOCH));
+        category.excludeFromStats = item.excludeFromStats === true;
         categories.push(category);
       }
     }
@@ -1080,6 +1094,7 @@
     const category = getCategory(tx.categoryId);
     const account = getAccount(tx.accountId);
     const categoryName = category ? category.name : '未分類';
+    const categoryLabel = category && category.excludeFromStats ? `${categoryName}（不計）` : categoryName;
     const accountName = account ? account.name : '未知帳戶';
     const title = tx.note ? tx.note : categoryName;
     const amount = `${tx.type === 'expense' ? '−' : '+'}${fmtMoney(tx.amount)}`;
@@ -1088,7 +1103,7 @@
         <span class="tx-row__icon" aria-hidden="true">${esc(category ? category.emoji : '❔')}</span>
         <span class="tx-row__body">
           <span class="tx-row__title">${esc(title)}</span>
-          <span class="tx-row__sub">${esc(categoryName)} · ${esc(accountName)}</span>
+          <span class="tx-row__sub">${esc(categoryLabel)} · ${esc(accountName)}</span>
         </span>
         <span class="tx-row__amt ${tx.type}">${esc(amount)}</span>
       </button>
@@ -1114,16 +1129,23 @@
   /* ---------------- 頁面：總覽 ---------------- */
   function renderHome() {
     const monthTx = monthTransactions(uiMonth);
-    const totals = sumTotals(monthTx);
+    const countedTx = monthTx.filter(txCountsInStats);
+    const totals = sumTotals(countedTx);
     $('home-month-label').textContent = monthLabel(uiMonth);
     $('home-expense').textContent = fmtMoney(totals.expense);
     $('home-income').textContent = fmtMoney(totals.income);
     $('home-balance').textContent = fmtMoney(totals.balance);
-    $('home-count').textContent = `${monthTx.length} 筆`;
+    $('home-count').textContent = `${countedTx.length} 筆`;
     $('home-currency').textContent = state.currency;
     $('home-expense').title = fmtMoney(totals.expense);
     $('home-income').title = fmtMoney(totals.income);
     $('home-balance').title = fmtMoney(totals.balance);
+
+    const excludedTx = monthTx.filter((tx) => !txCountsInStats(tx));
+    $('home-excluded').hidden = excludedTx.length === 0;
+    $('home-excluded').textContent = excludedTx.length
+      ? `另有 ${excludedTx.length} 筆不計入統計（${excludedCategoryNames(excludedTx).join('、')}）`
+      : '';
 
     const balances = accountBalances();
     $('home-accounts').innerHTML = state.accounts.map((account) => {
@@ -1222,14 +1244,20 @@
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
 
-    const list = state.transactions.filter((t) => t.date.slice(0, 7) === uiMonth && t.type === statsType);
+    const monthTypeList = state.transactions.filter((t) => t.date.slice(0, 7) === uiMonth && t.type === statsType);
+    const list = monthTypeList.filter(txCountsInStats);
+    const excludedList = monthTypeList.filter((tx) => !txCountsInStats(tx));
     const total = list.reduce((sum, t) => sum + t.amount, 0);
     const typeLabel = statsType === 'expense' ? '支出' : '收入';
 
     if (total === 0) {
-      $('stats-chart').innerHTML = renderEmptyBlock(statsType === 'expense' ? '🍜' : '💰', `這個月還沒有${typeLabel}`, '記幾筆之後，這裡會顯示分類佔比');
+      $('stats-chart').innerHTML = renderEmptyBlock(
+        statsType === 'expense' ? '🍜' : '💰',
+        excludedList.length ? `這個月沒有計入統計的${typeLabel}` : `這個月還沒有${typeLabel}`,
+        excludedList.length ? `另有 ${excludedList.length} 筆在不計入統計的分類` : '記幾筆之後，這裡會顯示分類佔比'
+      );
       $('stats-legend').innerHTML = '';
-      $('stats-bars').innerHTML = renderEmptyBlock('📊', `還沒有${typeLabel}資料`, '');
+      $('stats-bars').innerHTML = renderEmptyBlock('📊', excludedList.length ? `沒有計入統計的${typeLabel}資料` : `還沒有${typeLabel}資料`, '');
       $('stats-bars-caption').textContent = '';
     } else {
       const totals = new Map();
@@ -1309,6 +1337,12 @@
         <div class="metric"><div class="metric__label">平均每筆</div><div class="metric__value">${esc(fmtMoney(0))}</div></div>
         <div class="metric"><div class="metric__label">最大一筆</div><div class="metric__value">${esc(fmtMoney(0))}</div></div>`;
     }
+
+    const statsExcluded = $('stats-excluded');
+    statsExcluded.hidden = excludedList.length === 0;
+    statsExcluded.textContent = excludedList.length
+      ? `已排除 ${excludedList.length} 筆不計入統計的${typeLabel}（${excludedCategoryNames(excludedList).join('、')}）`
+      : '';
   }
 
   /* ---------------- 頁面：設定 ---------------- */
@@ -1340,7 +1374,7 @@
       return `<div class="cat-group">
         <div class="cat-group__title">${type === 'expense' ? '支出分類' : '收入分類'}</div>
         <div class="cat-chips">${list.map((cat) => `<span class="cat-manage">
-          <button type="button" class="cat-manage__edit" data-cat-edit="${esc(cat.id)}" aria-label="編輯分類 ${esc(cat.name)}"><span aria-hidden="true">${esc(cat.emoji)}</span><span>${esc(cat.name)}</span></button>
+          <button type="button" class="cat-manage__edit" data-cat-edit="${esc(cat.id)}" aria-label="編輯分類 ${esc(cat.name)}${cat.excludeFromStats ? '（不計入統計）' : ''}"><span aria-hidden="true">${esc(cat.emoji)}</span><span>${esc(cat.name)}</span>${cat.excludeFromStats ? '<span class="cat-exclude" title="不計入收支統計">不計</span>' : ''}</button>
           <button type="button" class="cat-manage__del" data-cat-delete="${esc(cat.id)}" aria-label="刪除分類 ${esc(cat.name)}">×</button>
         </span>`).join('')}</div>
       </div>`;
@@ -1552,6 +1586,7 @@
       createdAt: now,
       updatedAt: now,
     });
+    uiMonth = date.slice(0, 7);
     saveState();
     renderAll();
     closeModal('entry-modal');
@@ -1657,6 +1692,7 @@
     $('category-name').value = category ? category.name : '';
     $('category-emoji').value = category ? category.emoji : '';
     $('category-type').value = category ? category.type : 'expense';
+    $('category-exclude').checked = category ? category.excludeFromStats === true : false;
     $('category-error').textContent = '';
     const used = category ? state.transactions.some((t) => t.categoryId === category.id) : false;
     $('category-type').disabled = used;
@@ -1673,6 +1709,7 @@
     }
     const emoji = $('category-emoji').value.trim().slice(0, 8) || '🏷️';
     const type = $('category-type').value === 'income' ? 'income' : 'expense';
+    const excludeFromStats = $('category-exclude').checked === true;
     if (state.categories.some((c) => c.name === name && c.type === type && c.id !== editingCategoryId)) {
       $('category-error').textContent = '同類型中已經有同名分類';
       $('category-name').focus();
@@ -1684,9 +1721,10 @@
       category.name = name;
       category.emoji = emoji;
       category.type = type;
+      category.excludeFromStats = excludeFromStats;
       category.updatedAt = new Date().toISOString();
     } else {
-      state.categories.push({ id: uid('cat'), name, emoji, type, updatedAt: new Date().toISOString() });
+      state.categories.push({ id: uid('cat'), name, emoji, type, excludeFromStats, updatedAt: new Date().toISOString() });
     }
     saveState();
     renderAll();
@@ -2077,6 +2115,10 @@
   function init() {
     state = loadState();
     uiMonth = currentMonth();
+    if (!state.transactions.some((tx) => tx.date.slice(0, 7) === uiMonth)) {
+      const recordedMonths = [...new Set(state.transactions.map((tx) => tx.date.slice(0, 7)))].sort().reverse();
+      if (recordedMonths.length) uiMonth = recordedMonths[0];
+    }
     bindEvents();
     saveState({ skipSync: true });
     renderAll();

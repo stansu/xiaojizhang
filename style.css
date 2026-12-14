@@ -193,6 +193,14 @@ h1 {
 }
 
 /* ---------- 總覽摘要 ---------- */
+.summary-note {
+  margin: -12px 2px 16px;
+}
+
+.stats-note {
+  margin-top: 12px;
+}
+
 .summary-card {
   position: relative;
   overflow: hidden;
@@ -935,6 +943,19 @@ h1 {
   background: var(--line);
 }
 
+.cat-exclude {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -996,6 +1017,37 @@ h1 {
 
 .field--emoji {
   flex: 0 0 86px;
+}
+
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: -2px 0 14px;
+  cursor: pointer;
+}
+
+.check-row input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--brand);
+}
+
+.check-row > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.check-row small {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
 }
 
 .field--emoji input {

@@ -49,6 +49,7 @@
             </div>
           </div>
         </section>
+        <p class="hint summary-note" id="home-excluded" hidden></p>
 
         <div class="section-head">
           <h2>帳戶 <span class="unit" id="home-currency">NT$</span></h2>
@@ -125,6 +126,7 @@
         </section>
 
         <div class="metric-grid" id="stats-mini"></div>
+        <p class="hint stats-note" id="stats-excluded" hidden></p>
       </section>
 
       <!-- 設定 -->
@@ -219,7 +221,7 @@
           <button type="button" class="btn btn--primary btn--block" id="install-btn" hidden>安裝 App</button>
         </section>
 
-        <p class="app-foot">小記帳 v1.2 · 離線可用 · 同步可選用</p>
+        <p class="app-foot">小記帳 v1.3 · 離線可用 · 同步可選用</p>
       </section>
     </main>
 
@@ -350,6 +352,10 @@
             <option value="expense">支出</option>
             <option value="income">收入</option>
           </select>
+        </label>
+        <label class="check-row">
+          <input id="category-exclude" type="checkbox">
+          <span>不計入收支統計<small>轉帳、提款、信用卡還款等可勾選；仍會列入明細與帳戶餘額。</small></span>
         </label>
         <p class="field-error" id="category-error" role="alert"></p>
         <div class="dialog__actions">
