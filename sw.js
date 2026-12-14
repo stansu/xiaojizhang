@@ -1,9 +1,11 @@
-const CACHE_NAME = 'xiaojizhang-v5';
+const CACHE_NAME = 'xiaojizhang-v6';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
+  './style.css?v=1.4',
   './app.js',
+  './app.js?v=1.4',
   './manifest.webmanifest',
   './icons/icon-32.png',
   './icons/icon-192.png',
