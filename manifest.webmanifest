@@ -2,14 +2,17 @@
   "id": "./",
   "name": "小記帳 — 手機記賬",
   "short_name": "小記帳",
-  "description": "簡單、離線可用的手機記賬本：快速記一筆、分類統計、多帳戶、CSV 匯出與備份還原。",
+  "description": "簡單、離線可用的手機記賬本：快速記一筆、分類統計、多帳戶、CSV 匯出、備份還原與 GitHub 私人同步。",
   "lang": "zh-Hant",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f3f6f3",
   "theme_color": "#0f9d76",
-  "categories": ["finance", "productivity"],
+  "categories": [
+    "finance",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "icons/icon-192.png",

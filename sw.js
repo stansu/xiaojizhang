@@ -1,4 +1,4 @@
-const CACHE_NAME = 'xiaojizhang-v2';
+const CACHE_NAME = 'xiaojizhang-v3';
 const ASSETS = [
   './',
   './index.html',

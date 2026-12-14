@@ -2,6 +2,15 @@
   'use strict';
 
   const STORE_KEY = 'xiaojizhang.v1';
+  const SYNC_CONFIG_KEY = 'xiaojizhang.sync.v1';
+  const SYNC_OWNER = 'stansu';
+  const SYNC_REPO = 'xiaojizhang-data';
+  const SYNC_BRANCH = 'main';
+  const SYNC_PATH = 'sync.json';
+  const SYNC_APP_NAME = 'xiaojizhang-sync';
+  const SYNC_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
+  const STATE_VERSION = 2;
+  const EPOCH = '1970-01-01T00:00:00.000Z';
   const CURRENCY_OPTIONS = [
     { value: 'NT$', label: 'NT$（新台幣）' },
     { value: 'HK$', label: 'HK$（港幣）' },
@@ -67,6 +76,11 @@
   let toastTimer = null;
   let lastDetailMonthsSignature = '';
   const modalStack = [];
+  let syncTimer = null;
+  let syncInFlight = null;
+  let syncQueued = false;
+  let syncManualQueued = false;
+  const syncRuntime = { status: 'idle', error: '' };
 
   const $ = (id) => document.getElementById(id);
 
@@ -241,17 +255,119 @@
   }
 
   /* ---------------- 資料存取 ---------------- */
-  function defaultState() {
+  function defaultState(epoch = EPOCH) {
     return {
-      version: 1,
+      version: STATE_VERSION,
+      epoch,
       currency: 'NT$',
-      accounts: DEFAULT_ACCOUNTS.map((a) => ({ ...a })),
-      categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+      currencyUpdatedAt: epoch,
+      accounts: DEFAULT_ACCOUNTS.map((a) => ({ ...a, updatedAt: epoch })),
+      categories: DEFAULT_CATEGORIES.map((c) => ({ ...c, updatedAt: epoch })),
       transactions: [],
+      removed: { transactions: {}, accounts: {}, categories: {} },
     };
   }
 
-  function sanitizeState(raw) {
+  function normalizeTimestamp(value, fallback = null) {
+    if (typeof value !== 'string' || !value) return fallback;
+    const time = Date.parse(value);
+    if (Number.isNaN(time)) return fallback;
+    return new Date(time).toISOString();
+  }
+
+  function nextEpoch(previous = EPOCH) {
+    const previousTime = Date.parse(previous || EPOCH) || 0;
+    return new Date(Math.max(Date.now(), previousTime + 1)).toISOString();
+  }
+
+  function isDefaultAccount(account) {
+    return DEFAULT_ACCOUNTS.some((item) =>
+      item.id === account.id &&
+      item.name === account.name &&
+      item.type === account.type &&
+      item.initial === account.initial);
+  }
+
+  function isDefaultCategory(category) {
+    return DEFAULT_CATEGORIES.some((item) =>
+      item.id === category.id &&
+      item.name === category.name &&
+      item.emoji === category.emoji &&
+      item.type === category.type);
+  }
+
+  function sanitizeRemovedMap(raw) {
+    const out = {};
+    if (Array.isArray(raw)) {
+      for (const id of raw) {
+        if (typeof id === 'string' && id) out[id] = EPOCH;
+      }
+      return out;
+    }
+    if (!raw || typeof raw !== 'object') return out;
+    for (const [id, value] of Object.entries(raw)) {
+      if (typeof id !== 'string' || !id) continue;
+      const ts = normalizeTimestamp(value, null);
+      if (ts) out[id] = ts;
+    }
+    return out;
+  }
+
+  const defaultAccountOrder = new Map(DEFAULT_ACCOUNTS.map((item, index) => [item.id, index]));
+  const defaultCategoryOrder = new Map(DEFAULT_CATEGORIES.map((item, index) => [item.id, index]));
+
+  function canonicalAccounts(list) {
+    return [...list].sort((a, b) => {
+      const ai = defaultAccountOrder.has(a.id) ? defaultAccountOrder.get(a.id) : Number.MAX_SAFE_INTEGER;
+      const bi = defaultAccountOrder.has(b.id) ? defaultAccountOrder.get(b.id) : Number.MAX_SAFE_INTEGER;
+      return ai - bi || a.id.localeCompare(b.id);
+    });
+  }
+
+  function canonicalCategories(list) {
+    const typeOrder = { expense: 0, income: 1 };
+    return [...list].sort((a, b) => {
+      const at = typeOrder[a.type] ?? 9;
+      const bt = typeOrder[b.type] ?? 9;
+      if (at !== bt) return at - bt;
+      const ai = defaultCategoryOrder.has(a.id) ? defaultCategoryOrder.get(a.id) : Number.MAX_SAFE_INTEGER;
+      const bi = defaultCategoryOrder.has(b.id) ? defaultCategoryOrder.get(b.id) : Number.MAX_SAFE_INTEGER;
+      return ai - bi || a.id.localeCompare(b.id);
+    });
+  }
+
+  function canonicalTransactions(list) {
+    return [...list].sort((a, b) =>
+      b.date.localeCompare(a.date) ||
+      (b.createdAt || '').localeCompare(a.createdAt || '') ||
+      b.id.localeCompare(a.id));
+  }
+
+  function fallbackAccountFor(removedMap, epoch) {
+    const fallback = DEFAULT_ACCOUNTS.find((item) => !removedMap[item.id]);
+    if (fallback) return { ...fallback, updatedAt: epoch };
+    return {
+      id: `acc-fallback-${String(epoch).replace(/[^0-9]/g, '')}`,
+      name: '現金',
+      type: 'cash',
+      initial: 0,
+      updatedAt: epoch,
+    };
+  }
+
+  function fallbackCategoryFor(type, removedMap, epoch) {
+    const fallback = DEFAULT_CATEGORIES.find((item) => item.type === type && !removedMap[item.id]);
+    if (fallback) return { ...fallback, updatedAt: epoch };
+    return {
+      id: `cat-fallback-${type}-${String(epoch).replace(/[^0-9]/g, '')}`,
+      name: type === 'expense' ? '其他' : '其他收入',
+      emoji: type === 'expense' ? '📦' : '🪙',
+      type,
+      updatedAt: epoch,
+    };
+  }
+
+  function sanitizeState(raw, options = {}) {
     let src = raw;
     if (raw && typeof raw === 'object' && raw.data && typeof raw.data === 'object') src = raw.data;
     if (!src || typeof src !== 'object') return null;
@@ -259,40 +375,56 @@
       return null;
     }
 
-    const accounts = [];
+    const migrationTime = normalizeTimestamp(options.migrationTime, null);
+    const epoch = normalizeTimestamp(src.epoch, EPOCH) || EPOCH;
+    const removed = {
+      transactions: sanitizeRemovedMap(src.removed && src.removed.transactions),
+      accounts: sanitizeRemovedMap(src.removed && src.removed.accounts),
+      categories: sanitizeRemovedMap(src.removed && src.removed.categories),
+    };
+
+    let accounts = [];
     if (Array.isArray(src.accounts)) {
       for (const item of src.accounts) {
         if (!item || typeof item !== 'object' || typeof item.name !== 'string') continue;
-        accounts.push({
+        const account = {
           id: typeof item.id === 'string' && item.id ? item.id : uid('acc'),
           name: item.name.slice(0, 30) || '帳戶',
           type: ACCOUNT_TYPES[item.type] ? item.type : 'other',
           initial: toCentsFromNumber(item.initial),
-        });
+        };
+        account.updatedAt = normalizeTimestamp(item.updatedAt, null) ||
+          (isDefaultAccount(account) ? EPOCH : (migrationTime || EPOCH));
+        accounts.push(account);
       }
     }
-    if (accounts.length === 0) accounts.push({ ...DEFAULT_ACCOUNTS[0] });
+    accounts = accounts.filter((account) => !removed.accounts[account.id]);
+    if (accounts.length === 0) accounts.push(fallbackAccountFor(removed.accounts, epoch));
 
-    const categories = [];
+    let categories = [];
     if (Array.isArray(src.categories)) {
       for (const item of src.categories) {
         if (!item || typeof item !== 'object' || typeof item.name !== 'string') continue;
-        categories.push({
+        const category = {
           id: typeof item.id === 'string' && item.id ? item.id : uid('cat'),
           name: item.name.slice(0, 20) || '分類',
           emoji: typeof item.emoji === 'string' && item.emoji ? item.emoji.slice(0, 8) : '🏷️',
           type: item.type === 'income' ? 'income' : 'expense',
-        });
+        };
+        category.updatedAt = normalizeTimestamp(item.updatedAt, null) ||
+          (isDefaultCategory(category) ? EPOCH : (migrationTime || EPOCH));
+        categories.push(category);
       }
     }
-    if (!categories.some((c) => c.type === 'expense')) {
-      categories.push({ id: uid('cat'), name: '其他', emoji: '📦', type: 'expense' });
+    categories = categories.filter((category) => !removed.categories[category.id]);
+    if (!categories.some((category) => category.type === 'expense')) {
+      categories.push(fallbackCategoryFor('expense', removed.categories, epoch));
     }
-    if (!categories.some((c) => c.type === 'income')) {
-      categories.push({ id: uid('cat'), name: '其他收入', emoji: '🪙', type: 'income' });
+    if (!categories.some((category) => category.type === 'income')) {
+      categories.push(fallbackCategoryFor('income', removed.categories, epoch));
     }
 
-    const transactions = [];
+    let transactions = [];
     if (Array.isArray(src.transactions)) {
       for (const item of src.transactions) {
         if (!item || typeof item !== 'object') continue;
@@ -301,6 +433,7 @@
         if (!isValidDateString(item.date)) continue;
         if (item.type !== 'expense' && item.type !== 'income') continue;
         if (typeof item.accountId !== 'string' || typeof item.categoryId !== 'string') continue;
+        const createdAt = normalizeTimestamp(item.createdAt, '');
         transactions.push({
           id: typeof item.id === 'string' && item.id ? item.id : uid('tx'),
           type: item.type,
@@ -309,17 +442,26 @@
           accountId: item.accountId,
           note: typeof item.note === 'string' ? item.note.slice(0, 120) : '',
           date: item.date,
-          createdAt: typeof item.createdAt === 'string' ? item.createdAt : '',
+          createdAt,
+          updatedAt: normalizeTimestamp(item.updatedAt, null) || createdAt || EPOCH,
         });
       }
     }
+    transactions = transactions.filter((transaction) => !removed.transactions[transaction.id]);
+
+    const currency = CURRENCY_SYMBOLS.includes(src.currency) ? src.currency : 'NT$';
+    const currencyUpdatedAt = normalizeTimestamp(src.currencyUpdatedAt, null) ||
+      (migrationTime && currency !== 'NT$' ? migrationTime : EPOCH);
 
     return {
-      version: 1,
-      currency: CURRENCY_SYMBOLS.includes(src.currency) ? src.currency : 'NT$',
-      accounts,
-      categories,
-      transactions,
+      version: STATE_VERSION,
+      epoch,
+      currency,
+      currencyUpdatedAt,
+      accounts: canonicalAccounts(accounts),
+      categories: canonicalCategories(categories),
+      transactions: canonicalTransactions(transactions),
+      removed,
     };
   }
 
@@ -328,7 +470,7 @@
       const raw = localStorage.getItem(STORE_KEY);
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
-      const sanitized = sanitizeState(parsed);
+      const sanitized = sanitizeState(parsed, { migrationTime: new Date().toISOString() });
       return sanitized || defaultState();
     } catch (error) {
       console.warn('讀取記帳資料失敗', error);
@@ -336,13 +478,497 @@
     }
   }
 
-  function saveState() {
+  function saveState(options = {}) {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
     } catch (error) {
       console.error('儲存記帳資料失敗', error);
       toast('儲存失敗：瀏覽器空間不足或隱私模式');
     }
+    if (!options.skipSync) scheduleSync();
+  }
+
+  /* ---------------- GitHub 私人同步 ---------------- */
+  function stableStringify(value) {
+    if (value === null || typeof value !== 'object') return JSON.stringify(value);
+    if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+    const keys = Object.keys(value).sort();
+    return `{${keys.map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`;
+  }
+
+  function pickNewer(localItem, remoteItem) {
+    const localTime = localItem.updatedAt || '';
+    const remoteTime = remoteItem.updatedAt || '';
+    if (localTime !== remoteTime) return localTime > remoteTime ? localItem : remoteItem;
+    return stableStringify(localItem) >= stableStringify(remoteItem) ? localItem : remoteItem;
+  }
+
+  function mergeCollection(localItems, remoteItems, localRemoved, remoteRemoved) {
+    const removed = { ...(localRemoved || {}) };
+    for (const [id, ts] of Object.entries(remoteRemoved || {})) {
+      if (!removed[id] || ts > removed[id]) removed[id] = ts;
+    }
+    const byId = new Map();
+    for (const item of localItems) byId.set(item.id, item);
+    for (const item of remoteItems) {
+      const existing = byId.get(item.id);
+      byId.set(item.id, existing ? pickNewer(existing, item) : item);
+    }
+    const items = [];
+    for (const item of byId.values()) {
+      if (removed[item.id]) continue;
+      items.push(item);
+    }
+    return { items, removed };
+  }
+
+  function mergeStates(localState, remoteState) {
+    const localEpoch = localState.epoch || EPOCH;
+    const remoteEpoch = remoteState.epoch || EPOCH;
+    if (remoteEpoch > localEpoch) return remoteState;
+    if (localEpoch > remoteEpoch) return localState;
+
+    const tx = mergeCollection(
+      localState.transactions,
+      remoteState.transactions,
+      localState.removed.transactions,
+      remoteState.removed.transactions
+    );
+    const acc = mergeCollection(
+      localState.accounts,
+      remoteState.accounts,
+      localState.removed.accounts,
+      remoteState.removed.accounts
+    );
+    const cat = mergeCollection(
+      localState.categories,
+      remoteState.categories,
+      localState.removed.categories,
+      remoteState.removed.categories
+    );
+
+    let currency = localState.currency;
+    let currencyUpdatedAt = localState.currencyUpdatedAt || EPOCH;
+    const remoteCurrencyUpdatedAt = remoteState.currencyUpdatedAt || EPOCH;
+    if (localState.currency !== remoteState.currency) {
+      if (remoteCurrencyUpdatedAt > currencyUpdatedAt) {
+        currency = remoteState.currency;
+        currencyUpdatedAt = remoteCurrencyUpdatedAt;
+      } else if (remoteCurrencyUpdatedAt === currencyUpdatedAt && remoteState.currency > localState.currency) {
+        currency = remoteState.currency;
+      }
+    } else if (remoteCurrencyUpdatedAt > currencyUpdatedAt) {
+      currencyUpdatedAt = remoteCurrencyUpdatedAt;
+    }
+
+    const merged = {
+      version: STATE_VERSION,
+      epoch: localEpoch,
+      currency,
+      currencyUpdatedAt,
+      accounts: acc.items,
+      categories: cat.items,
+      transactions: tx.items,
+      removed: {
+        transactions: tx.removed,
+        accounts: acc.removed,
+        categories: cat.removed,
+      },
+    };
+
+    if (merged.accounts.length === 0) {
+      merged.accounts.push(fallbackAccountFor(merged.removed.accounts, merged.epoch));
+    }
+    if (!merged.categories.some((category) => category.type === 'expense')) {
+      merged.categories.push(fallbackCategoryFor('expense', merged.removed.categories, merged.epoch));
+    }
+    if (!merged.categories.some((category) => category.type === 'income')) {
+      merged.categories.push(fallbackCategoryFor('income', merged.removed.categories, merged.epoch));
+    }
+    merged.accounts = canonicalAccounts(merged.accounts);
+    merged.categories = canonicalCategories(merged.categories);
+    merged.transactions = canonicalTransactions(merged.transactions);
+    return merged;
+  }
+
+  function getSyncConfig() {
+    try {
+      const raw = localStorage.getItem(SYNC_CONFIG_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || typeof parsed.token !== 'string' || !parsed.token.trim()) return null;
+      return {
+        token: parsed.token.trim(),
+        owner: typeof parsed.owner === 'string' && parsed.owner ? parsed.owner : SYNC_OWNER,
+        repo: typeof parsed.repo === 'string' && parsed.repo ? parsed.repo : SYNC_REPO,
+        branch: typeof parsed.branch === 'string' && parsed.branch ? parsed.branch : SYNC_BRANCH,
+        path: typeof parsed.path === 'string' && parsed.path ? parsed.path.replace(/^\/+/, '') : SYNC_PATH,
+        lastSyncAt: normalizeTimestamp(parsed.lastSyncAt, null),
+      };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function writeSyncConfig(config) {
+    try {
+      localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify({
+        token: config.token,
+        owner: config.owner || SYNC_OWNER,
+        repo: config.repo || SYNC_REPO,
+        branch: config.branch || SYNC_BRANCH,
+        path: config.path || SYNC_PATH,
+        lastSyncAt: config.lastSyncAt || null,
+      }));
+    } catch (error) {
+      console.error('儲存同步設定失敗', error);
+      toast('無法儲存同步設定');
+      throw error;
+    }
+  }
+
+  function encodeBase64Utf8(text) {
+    const bytes = new TextEncoder().encode(text);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let index = 0; index < bytes.length; index += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
+    }
+    return btoa(binary);
+  }
+
+  function decodeBase64Utf8(base64) {
+    const binary = atob(base64.replace(/\s/g, ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function syncHeaders(config) {
+    return {
+      Authorization: `Bearer ${config.token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json',
+    };
+  }
+
+  function syncFileUrl(config, includeRef = false) {
+    const path = config.path.split('/').map((part) => encodeURIComponent(part)).join('/');
+    const base = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${path}`;
+    return includeRef ? `${base}?ref=${encodeURIComponent(config.branch)}` : base;
+  }
+
+  async function parseGitHubError(response) {
+    let apiMessage = '';
+    try {
+      const body = await response.json();
+      if (body && typeof body.message === 'string') apiMessage = body.message;
+    } catch (error) {
+      // 不使用回應內容也無妨
+    }
+    const error = new Error(apiMessage || `GitHub API ${response.status}`);
+    error.status = response.status;
+    error.apiMessage = apiMessage;
+    return error;
+  }
+
+  async function fetchRemoteState(config) {
+    const response = await fetch(syncFileUrl(config, true), {
+      method: 'GET',
+      headers: syncHeaders(config),
+      cache: 'no-store',
+    });
+    if (response.status === 404) {
+      return { state: null, sha: null, exists: false };
+    }
+    if (!response.ok) throw await parseGitHubError(response);
+    const file = await response.json();
+    if (!file || file.encoding !== 'base64' || typeof file.content !== 'string') {
+      throw new Error('同步資料檔案格式不正確');
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(decodeBase64Utf8(file.content));
+    } catch (error) {
+      throw new Error('同步資料檔案不是有效 JSON');
+    }
+    let remoteState = null;
+    if (parsed && typeof parsed === 'object') {
+      if (parsed.state && typeof parsed.state === 'object') {
+        remoteState = sanitizeState(parsed.state);
+        if (!remoteState) throw new Error('同步資料內容格式不正確');
+      } else if (parsed.state === null) {
+        remoteState = null;
+      } else if (Array.isArray(parsed.accounts) || Array.isArray(parsed.categories) || Array.isArray(parsed.transactions)) {
+        remoteState = sanitizeState(parsed);
+        if (!remoteState) throw new Error('同步資料內容格式不正確');
+      } else {
+        throw new Error('同步資料檔案格式不正確');
+      }
+    } else {
+      throw new Error('同步資料檔案格式不正確');
+    }
+    return { state: remoteState, sha: file.sha || null, exists: true };
+  }
+
+  async function putRemoteState(config, stateToUpload, sha) {
+    const payload = {
+      app: SYNC_APP_NAME,
+      version: STATE_VERSION,
+      updatedAt: new Date().toISOString(),
+      state: stateToUpload,
+    };
+    const body = {
+      message: `Update 小記帳 sync data (${new Date().toISOString()})`,
+      content: encodeBase64Utf8(JSON.stringify(payload, null, 2)),
+      branch: config.branch,
+    };
+    if (sha) body.sha = sha;
+    const response = await fetch(syncFileUrl(config, false), {
+      method: 'PUT',
+      headers: syncHeaders(config),
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw await parseGitHubError(response);
+    return response.json();
+  }
+
+  function syncErrorMessage(error) {
+    if (!error) return '同步失敗，請稍後再試。';
+    if (error.status === 401) return '權杖無效或已過期，請重新設定。';
+    if (error.status === 403) {
+      if (/rate limit/i.test(error.apiMessage || '')) return '已達 GitHub API 使用上限，請稍後再試。';
+      return '權杖權限不足，或 GitHub 暫時拒絕請求。請確認對私人資料庫有 Contents 讀寫權限。';
+    }
+    if (error.status === 404) return '找不到私人資料庫或資料檔案，請確認權杖有權存取這個資料庫。';
+    if (error.status === 409) return '同步衝突，請稍後再試。';
+    if (error.status === 422) return 'GitHub 拒絕寫入，請確認權杖權限。';
+    if (error.status === 429) return 'GitHub 暫時限制請求，請稍後再試。';
+    if (navigator.onLine === false) return '目前沒有網路，稍後會再試。';
+    if (/Failed to fetch|NetworkError|Load failed|fetch/i.test(error.message || '')) return '網路連線失敗，請稍後再試。';
+    return error.message || '同步失敗，請稍後再試。';
+  }
+
+  function formatSyncTime(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleString('zh-Hant-TW', {
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  function renderSyncSettings() {
+    const pill = $('sync-status-pill');
+    if (!pill) return;
+    const config = getSyncConfig();
+    const configured = Boolean(config);
+    const setupBtn = $('sync-setup-btn');
+    const nowBtn = $('sync-now-btn');
+    const editBtn = $('sync-edit-btn');
+    const removeBtn = $('sync-remove-btn');
+    const hint = $('sync-hint');
+    const message = $('sync-message');
+
+    setupBtn.hidden = configured;
+    nowBtn.hidden = !configured;
+    editBtn.hidden = !configured;
+    removeBtn.hidden = !configured;
+    const busy = Boolean(syncInFlight);
+    nowBtn.disabled = busy;
+    nowBtn.textContent = busy ? '同步中…' : '立即同步';
+    editBtn.disabled = busy;
+    removeBtn.disabled = busy;
+
+    if (!configured) {
+      pill.textContent = '未設定';
+      pill.className = 'pill-count pill-count--soft';
+      hint.textContent = '在手機和電腦之間共用同一份記賬資料；資料會放在你的 GitHub 私人資料庫。';
+      message.hidden = true;
+      message.textContent = '';
+      return;
+    }
+
+    pill.className = 'pill-count';
+    if (syncRuntime.status === 'syncing' || busy) {
+      pill.textContent = '同步中';
+      pill.classList.add('is-busy');
+      message.hidden = false;
+      message.textContent = '正在與 GitHub 同步…';
+    } else if (syncRuntime.status === 'error') {
+      pill.textContent = '同步失敗';
+      pill.classList.add('is-error');
+      message.hidden = false;
+      message.textContent = syncRuntime.error || '同步失敗，請稍後再試。';
+    } else if (syncRuntime.status === 'ok') {
+      pill.textContent = '已同步';
+      pill.classList.add('is-ok');
+      message.hidden = false;
+      message.textContent = config.lastSyncAt ? `上次同步：${formatSyncTime(config.lastSyncAt)}` : '已同步';
+    } else {
+      pill.textContent = '已設定';
+      pill.classList.add('pill-count--soft');
+      message.hidden = false;
+      message.textContent = config.lastSyncAt ? `上次同步：${formatSyncTime(config.lastSyncAt)}` : '尚未同步，按「立即同步」。';
+    }
+    hint.textContent = `私人資料庫：${config.owner}/${config.repo}（只有你的權杖能存取）。`;
+  }
+
+  function openSyncModal() {
+    const config = getSyncConfig();
+    $('sync-title').textContent = config ? '更新同步設定' : '設定 GitHub 同步';
+    $('sync-token').value = '';
+    $('sync-token').placeholder = config ? '已儲存（要更換才輸入新權杖）' : 'github_pat_...';
+    $('sync-error').textContent = '';
+    $('sync-save-btn').textContent = config ? '儲存並重新同步' : '儲存並同步';
+    $('sync-repo-name').textContent = config ? `${config.owner}/${config.repo}` : `${SYNC_OWNER}/${SYNC_REPO}`;
+    $('sync-token-link').href = SYNC_TOKEN_URL;
+    openModal('sync-modal');
+  }
+
+  function saveSyncSettings() {
+    const current = getSyncConfig();
+    const token = $('sync-token').value.trim();
+    if (!token && !current) {
+      $('sync-error').textContent = '請輸入 Personal Access Token';
+      $('sync-token').focus();
+      return;
+    }
+    const next = {
+      token: token || current.token,
+      owner: current ? current.owner : SYNC_OWNER,
+      repo: current ? current.repo : SYNC_REPO,
+      branch: current ? current.branch : SYNC_BRANCH,
+      path: current ? current.path : SYNC_PATH,
+      lastSyncAt: current ? current.lastSyncAt : null,
+    };
+    try {
+      writeSyncConfig(next);
+    } catch (error) {
+      $('sync-error').textContent = '無法儲存同步設定';
+      return;
+    }
+    closeModal('sync-modal');
+    renderSyncSettings();
+    toast('同步設定已儲存');
+    syncNow({ manual: true });
+  }
+
+  async function removeSyncSettings() {
+    if (!getSyncConfig()) return;
+    const ok = await askConfirm(
+      '移除同步設定？',
+      '本機的記賬資料會保留，但之後不再自動同步；GitHub 私人資料庫裡的資料不會被刪除。',
+      '移除'
+    );
+    if (!ok) return;
+    try {
+      localStorage.removeItem(SYNC_CONFIG_KEY);
+    } catch (error) {
+      toast('無法移除同步設定');
+      return;
+    }
+    window.clearTimeout(syncTimer);
+    syncTimer = null;
+    syncQueued = false;
+    syncManualQueued = false;
+    syncRuntime.status = 'idle';
+    syncRuntime.error = '';
+    renderSyncSettings();
+    toast('已移除同步設定');
+  }
+
+  function scheduleSync(delay = 1800) {
+    if (navigator.onLine === false) return;
+    if (!getSyncConfig()) return;
+    window.clearTimeout(syncTimer);
+    syncTimer = window.setTimeout(() => {
+      syncTimer = null;
+      syncNow({ auto: true });
+    }, delay);
+  }
+
+  async function performSync(manual = false) {
+    const config = getSyncConfig();
+    if (!config) {
+      if (manual) toast('尚未設定同步');
+      return false;
+    }
+    if (!manual && navigator.onLine === false) return false;
+    syncRuntime.status = 'syncing';
+    syncRuntime.error = '';
+    renderSyncSettings();
+    try {
+      let outcome = null;
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const remote = await fetchRemoteState(config);
+        const merged = remote.state ? mergeStates(state, remote.state) : state;
+        if (stableStringify(merged) !== stableStringify(state)) {
+          state = merged;
+          saveState({ skipSync: true });
+          renderAll();
+        }
+        const differsFromRemote = !remote.state || stableStringify(merged) !== stableStringify(remote.state);
+        if (!differsFromRemote) {
+          outcome = 'pulled';
+          break;
+        }
+        try {
+          await putRemoteState(config, merged, remote.sha);
+          outcome = 'pushed';
+          break;
+        } catch (error) {
+          if (error && error.status === 409 && attempt < 3) continue;
+          throw error;
+        }
+      }
+      if (!outcome) throw new Error('同步衝突，請稍後再試。');
+      const latest = getSyncConfig();
+      if (latest && latest.token === config.token && latest.owner === config.owner && latest.repo === config.repo && latest.branch === config.branch) {
+        latest.lastSyncAt = new Date().toISOString();
+        try {
+          writeSyncConfig(latest);
+        } catch (error) {
+          // 寫入本機設定失敗時，資料本身仍已同步
+        }
+      }
+      syncRuntime.status = 'ok';
+      syncRuntime.error = '';
+      renderSyncSettings();
+      if (manual) toast('同步完成');
+      return true;
+    } catch (error) {
+      console.warn('GitHub 同步失敗', error);
+      syncRuntime.status = 'error';
+      syncRuntime.error = syncErrorMessage(error);
+      renderSyncSettings();
+      if (manual) toast(syncRuntime.error);
+      return false;
+    }
+  }
+
+  async function syncNow({ manual = false } = {}) {
+    if (syncInFlight) {
+      syncQueued = true;
+      if (manual) syncManualQueued = true;
+      return syncInFlight;
+    }
+    syncInFlight = performSync(manual).finally(() => {
+      syncInFlight = null;
+      if (syncQueued) {
+        const nextManual = syncManualQueued;
+        syncQueued = false;
+        syncManualQueued = false;
+        syncNow({ manual: nextManual });
+      } else {
+        renderSyncSettings();
+      }
+    });
+    renderSyncSettings();
+    return syncInFlight;
   }
 
   /* ---------------- 通用 UI ---------------- */
@@ -690,6 +1316,7 @@
       scopeSelect.options[1].textContent = `本月（${monthLabel(uiMonth)}）`;
     }
     updateInstallUI();
+    renderSyncSettings();
   }
 
   function updateInstallUI() {
@@ -865,12 +1492,14 @@
       existing.accountId = entryAccountId;
       existing.note = note;
       existing.date = date;
+      existing.updatedAt = new Date().toISOString();
       saveState();
       renderAll();
       closeModal('entry-modal');
       toast('已更新紀錄');
       return;
     }
+    const now = new Date().toISOString();
     state.transactions.push({
       id: uid('tx'),
       type: entryType,
@@ -879,7 +1508,8 @@
       accountId: entryAccountId,
       note,
       date,
-      createdAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
     });
     saveState();
     renderAll();
@@ -897,6 +1527,7 @@
       '刪除'
     );
     if (!ok) return;
+    state.removed.transactions[tx.id] = new Date().toISOString();
     state.transactions = state.transactions.filter((item) => item.id !== tx.id);
     saveState();
     renderAll();
@@ -943,8 +1574,9 @@
       account.name = name;
       account.type = normalizeAccountType(type);
       account.initial = initial;
+      account.updatedAt = new Date().toISOString();
     } else {
-      state.accounts.push({ id: uid('acc'), name, type: normalizeAccountType(type), initial });
+      state.accounts.push({ id: uid('acc'), name, type: normalizeAccountType(type), initial, updatedAt: new Date().toISOString() });
     }
     saveState();
     renderAll();
@@ -969,6 +1601,7 @@
     }
     const ok = await askConfirm('刪除帳戶？', `確定要刪除「${account.name}」嗎？`, '刪除');
     if (!ok) return;
+    state.removed.accounts[accountId] = new Date().toISOString();
     state.accounts = state.accounts.filter((a) => a.id !== accountId);
     saveState();
     renderAll();
@@ -1010,8 +1643,9 @@
       category.name = name;
       category.emoji = emoji;
       category.type = type;
+      category.updatedAt = new Date().toISOString();
     } else {
-      state.categories.push({ id: uid('cat'), name, emoji, type });
+      state.categories.push({ id: uid('cat'), name, emoji, type, updatedAt: new Date().toISOString() });
     }
     saveState();
     renderAll();
@@ -1033,6 +1667,7 @@
     }
     const ok = await askConfirm('刪除分類？', `確定要刪除「${category.emoji} ${category.name}」嗎？`, '刪除');
     if (!ok) return;
+    state.removed.categories[categoryId] = new Date().toISOString();
     state.categories = state.categories.filter((c) => c.id !== categoryId);
     saveState();
     renderAll();
@@ -1094,7 +1729,7 @@
   function backupJSON() {
     const payload = {
       app: 'xiaojizhang',
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       data: state,
     };
@@ -1115,17 +1750,21 @@
       toast('無法讀取這份備份檔');
       return;
     }
-    const restored = sanitizeState(parsed);
+    const restored = sanitizeState(parsed, { migrationTime: new Date().toISOString() });
     if (!restored) {
       toast('備份檔格式不正確');
       return;
     }
+    const syncNote = getSyncConfig()
+      ? '\n\nGitHub 同步已開啟，其他同步裝置也會被這份備份取代。'
+      : '';
     const ok = await askConfirm(
       '還原備份？',
-      `這會用備份檔覆蓋目前的 ${state.transactions.length} 筆紀錄、${state.accounts.length} 個帳戶與分類設定，無法復原。`,
+      `這會用備份檔覆蓋目前的 ${state.transactions.length} 筆紀錄、${state.accounts.length} 個帳戶與分類設定，無法復原。${syncNote}`,
       '還原'
     );
     if (!ok) return;
+    restored.epoch = nextEpoch(restored.epoch);
     state = restored;
     saveState();
     uiMonth = currentMonth();
@@ -1142,13 +1781,21 @@
   }
 
   async function clearAllData() {
+    const syncNote = getSyncConfig()
+      ? '\n\nGitHub 同步已開啟，雲端和其他裝置的資料也會被清除。'
+      : '';
     const ok = await askConfirm(
       '清除所有資料？',
-      '所有帳戶、分類和收支紀錄都會刪除且無法復原。建議先備份。',
+      `所有帳戶、分類和收支紀錄都會刪除且無法復原。建議先備份。${syncNote}`,
       '全部清除'
     );
     if (!ok) return;
+    const oldEpoch = state.epoch;
     state = defaultState();
+    state.epoch = nextEpoch(oldEpoch);
+    state.currencyUpdatedAt = state.epoch;
+    state.accounts.forEach((account) => { account.updatedAt = state.epoch; });
+    state.categories.forEach((category) => { category.updatedAt = state.epoch; });
     saveState();
     uiMonth = currentMonth();
     detailFilter.type = 'all';
@@ -1275,6 +1922,18 @@
       installApp();
       return;
     }
+    if (target.closest('#sync-setup-btn') || target.closest('#sync-edit-btn')) {
+      openSyncModal();
+      return;
+    }
+    if (target.closest('#sync-now-btn')) {
+      syncNow({ manual: true });
+      return;
+    }
+    if (target.closest('#sync-remove-btn')) {
+      removeSyncSettings();
+      return;
+    }
   }
 
   function installApp() {
@@ -1315,6 +1974,10 @@
       event.preventDefault();
       saveCategory();
     });
+    $('sync-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      saveSyncSettings();
+    });
 
     $('confirm-ok').addEventListener('click', () => resolveConfirm(true));
     $('confirm-cancel').addEventListener('click', () => resolveConfirm(false));
@@ -1331,6 +1994,7 @@
     $('currency-select').addEventListener('change', (event) => {
       const next = CURRENCY_SYMBOLS.includes(event.target.value) ? event.target.value : 'NT$';
       state.currency = next;
+      state.currencyUpdatedAt = new Date().toISOString();
       saveState();
       renderAll();
       toast(`貨幣已改為 ${next}（金額數字不變）`);
@@ -1352,6 +2016,12 @@
       updateInstallUI();
       toast('已安裝小記帳');
     });
+
+    window.addEventListener('focus', () => scheduleSync(800));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') scheduleSync(800);
+    });
+    window.addEventListener('online', () => scheduleSync(500));
   }
 
   function registerServiceWorker() {
@@ -1367,9 +2037,16 @@
     state = loadState();
     uiMonth = currentMonth();
     bindEvents();
+    saveState({ skipSync: true });
     renderAll();
     updateInstallUI();
     registerServiceWorker();
+    if (getSyncConfig()) syncNow({ auto: true });
+    window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (!getSyncConfig() || syncInFlight) return;
+      syncNow({ auto: true });
+    }, 60000);
     // 避免 iOS 舊版 Web App 的過度縮放
     document.documentElement.addEventListener('gesturestart', (event) => event.preventDefault());
   }

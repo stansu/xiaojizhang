@@ -12,6 +12,7 @@
   --brand-soft: rgba(15, 157, 118, 0.11);
   --expense: #cc4d38;
   --income: #0a8e6a;
+  --warn: #b9781a;
   --shadow: 0 10px 28px rgba(15, 60, 40, 0.06);
   --shadow-raised: 0 14px 34px rgba(10, 70, 50, 0.18);
   --ease: cubic-bezier(0.22, 0.8, 0.3, 1);
@@ -31,6 +32,7 @@
     --brand-soft: rgba(53, 201, 155, 0.14);
     --expense: #ff8a73;
     --income: #46d3a8;
+    --warn: #efb85e;
     --shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
     --shadow-raised: 0 14px 34px rgba(0, 0, 0, 0.42);
   }
@@ -589,6 +591,21 @@ h1 {
   font-weight: 600;
 }
 
+.pill-count.is-ok {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.pill-count.is-error {
+  background: rgba(204, 77, 56, 0.12);
+  color: var(--expense);
+}
+
+.pill-count.is-busy {
+  background: rgba(242, 166, 90, 0.16);
+  color: var(--warn);
+}
+
 /* ---------- 統計 ---------- */
 .segmented {
   display: grid;
@@ -1005,6 +1022,50 @@ h1 {
   color: var(--muted);
 }
 
+.sync-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sync-actions .btn {
+  flex: 1 1 120px;
+  height: 46px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.sync-help {
+  margin: 2px 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.sync-help .form-label {
+  margin-bottom: 4px;
+  color: var(--text);
+}
+
+.sync-steps {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.sync-steps li {
+  margin-bottom: 4px;
+}
+
+.sync-help .link-btn {
+  display: inline-block;
+  padding: 0;
+  text-decoration: none;
+}
+
 .button-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1053,6 +1114,11 @@ h1 {
 
 .btn--primary:hover {
   background: var(--brand-strong);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .btn--ghost {
