@@ -1145,6 +1145,10 @@ h1 {
   cursor: pointer;
 }
 
+.merge-file-btn {
+  margin-top: 10px;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;

@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=1.4">
+  <link rel="stylesheet" href="style.css?v=1.5">
 </head>
 <body>
   <div id="app">
@@ -209,7 +209,10 @@
               </label>
             </div>
           </div>
-          <p class="hint">未開啟同步時，資料只存在這台裝置；開啟 GitHub 同步後會存到你的私人資料庫。建議定期備份；還原會覆蓋目前所有資料。</p>
+          <label class="btn btn--ghost btn--block file-btn merge-file-btn">
+            合併匯入（保留本機資料）<input type="file" id="merge-input" accept="application/json,.json" hidden>
+          </label>
+          <p class="hint">未開啟同步時，資料只存在這台裝置；開啟 GitHub 同步後會存到你的私人資料庫。建議定期備份；還原會覆蓋目前所有資料，合併匯入則保留本機資料再加入檔案內容。</p>
           <button type="button" class="btn btn--danger-text btn--block" id="clear-data">清除所有資料</button>
         </section>
 
@@ -221,7 +224,7 @@
           <button type="button" class="btn btn--primary btn--block" id="install-btn" hidden>安裝 App</button>
         </section>
 
-        <p class="app-foot">小記帳 v1.4 · 離線可用 · 同步可選用</p>
+        <p class="app-foot">小記帳 v1.5 · 離線可用 · 同步可選用</p>
       </section>
     </main>
 
@@ -417,6 +420,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.4" defer></script>
+  <script src="app.js?v=1.5" defer></script>
 </body>
 </html>

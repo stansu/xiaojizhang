@@ -604,6 +604,15 @@
     return merged;
   }
 
+  function mergeStatesForImport(localState, incomingState) {
+    const localEpoch = localState.epoch || EPOCH;
+    const incomingEpoch = incomingState.epoch || EPOCH;
+    const localClone = { ...localState, epoch: incomingEpoch };
+    const merged = mergeStates(localClone, incomingState);
+    merged.epoch = localEpoch;
+    return merged;
+  }
+
   function getSyncConfig() {
     try {
       const raw = localStorage.getItem(SYNC_CONFIG_KEY);
@@ -1859,6 +1868,33 @@
     toast('已還原備份');
   }
 
+  async function mergeImportFromFile(file) {
+    if (!file) return;
+    let parsed;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch (error) {
+      toast('無法讀取這份備份檔');
+      return;
+    }
+    const incoming = sanitizeState(parsed, { migrationTime: new Date().toISOString() });
+    if (!incoming) {
+      toast('備份檔格式不正確');
+      return;
+    }
+    const count = incoming.transactions.length;
+    const ok = await askConfirm(
+      '合併匯入？',
+      `會保留目前本機的資料，並加入這份檔案的 ${count} 筆紀錄。同一筆若兩邊都有，會以較新的修改時間為準。`,
+      '合併匯入'
+    );
+    if (!ok) return;
+    state = mergeStatesForImport(state, incoming);
+    saveState();
+    renderAll();
+    toast(`已合併匯入 ${count} 筆`);
+  }
+
   async function clearAllData() {
     const syncNote = getSyncConfig()
       ? '\n\nGitHub 同步已開啟，雲端和其他裝置的資料也會被清除。'
@@ -2084,6 +2120,11 @@
       event.target.value = '';
       await restoreFromFile(file);
     });
+    $('merge-input').addEventListener('change', async (event) => {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      await mergeImportFromFile(file);
+    });
 
     window.addEventListener('beforeinstallprompt', (event) => {
       event.preventDefault();
@@ -2106,7 +2147,7 @@
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js?v=1.4').catch((error) => {
+      navigator.serviceWorker.register('sw.js?v=1.5').catch((error) => {
         console.warn('Service Worker 註冊失敗', error);
       });
     });
