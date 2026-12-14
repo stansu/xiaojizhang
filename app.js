@@ -5,10 +5,9 @@
   const SYNC_CONFIG_KEY = 'xiaojizhang.sync.v1';
   const SYNC_OWNER = 'stansu';
   const SYNC_REPO = 'xiaojizhang-data';
-  const SYNC_BRANCH = 'main';
   const SYNC_PATH = 'sync.json';
   const SYNC_APP_NAME = 'xiaojizhang-sync';
-  const SYNC_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
+  const SYNC_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=xiaojizhang-sync&description=For+the+xiaojizhang+ledger+app&contents=write&expires_in=90';
   const STATE_VERSION = 2;
   const EPOCH = '1970-01-01T00:00:00.000Z';
   const CURRENCY_OPTIONS = [
@@ -601,7 +600,7 @@
         token: parsed.token.trim(),
         owner: typeof parsed.owner === 'string' && parsed.owner ? parsed.owner : SYNC_OWNER,
         repo: typeof parsed.repo === 'string' && parsed.repo ? parsed.repo : SYNC_REPO,
-        branch: typeof parsed.branch === 'string' && parsed.branch ? parsed.branch : SYNC_BRANCH,
+        branch: typeof parsed.branch === 'string' && parsed.branch ? parsed.branch : null,
         path: typeof parsed.path === 'string' && parsed.path ? parsed.path.replace(/^\/+/, '') : SYNC_PATH,
         lastSyncAt: normalizeTimestamp(parsed.lastSyncAt, null),
       };
@@ -612,14 +611,15 @@
 
   function writeSyncConfig(config) {
     try {
-      localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify({
+      const stored = {
         token: config.token,
         owner: config.owner || SYNC_OWNER,
         repo: config.repo || SYNC_REPO,
-        branch: config.branch || SYNC_BRANCH,
         path: config.path || SYNC_PATH,
         lastSyncAt: config.lastSyncAt || null,
-      }));
+      };
+      if (config.branch) stored.branch = config.branch;
+      localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(stored));
     } catch (error) {
       console.error('儲存同步設定失敗', error);
       toast('無法儲存同步設定');
@@ -656,7 +656,8 @@
   function syncFileUrl(config, includeRef = false) {
     const path = config.path.split('/').map((part) => encodeURIComponent(part)).join('/');
     const base = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${path}`;
-    return includeRef ? `${base}?ref=${encodeURIComponent(config.branch)}` : base;
+    if (includeRef && config.branch) return `${base}?ref=${encodeURIComponent(config.branch)}`;
+    return base;
   }
 
   async function parseGitHubError(response) {
@@ -671,6 +672,23 @@
     error.status = response.status;
     error.apiMessage = apiMessage;
     return error;
+  }
+
+  async function assertRepoAccess(config) {
+    const url = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: syncHeaders(config),
+      cache: 'no-store',
+    });
+    if (!response.ok) throw await parseGitHubError(response);
+    const repo = await response.json();
+    if (!repo || repo.private !== true) {
+      const error = new Error('這個資料庫目前是公開的，已停止同步以保護資料。請改成 Private repository。');
+      error.code = 'PUBLIC_REPO';
+      throw error;
+    }
+    return repo;
   }
 
   async function fetchRemoteState(config) {
@@ -722,8 +740,8 @@
     const body = {
       message: `Update 小記帳 sync data (${new Date().toISOString()})`,
       content: encodeBase64Utf8(JSON.stringify(payload, null, 2)),
-      branch: config.branch,
     };
+    if (config.branch) body.branch = config.branch;
     if (sha) body.sha = sha;
     const response = await fetch(syncFileUrl(config, false), {
       method: 'PUT',
@@ -736,6 +754,7 @@
 
   function syncErrorMessage(error) {
     if (!error) return '同步失敗，請稍後再試。';
+    if (error.code === 'PUBLIC_REPO') return error.message;
     if (error.status === 401) return '權杖無效或已過期，請重新設定。';
     if (error.status === 403) {
       if (/rate limit/i.test(error.apiMessage || '')) return '已達 GitHub API 使用上限，請稍後再試。';
@@ -817,6 +836,19 @@
     hint.textContent = `私人資料庫：${config.owner}/${config.repo}（只有你的權杖能存取）。`;
   }
 
+  function parseSyncRepo(raw) {
+    let value = String(raw ?? '').trim();
+    value = value.replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
+    const parts = value.split('/');
+    if (parts.length !== 2) return null;
+    const owner = parts[0].trim();
+    const repo = parts[1].trim();
+    if (!owner || !repo) return null;
+    if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(owner)) return null;
+    if (!/^[A-Za-z0-9._-]+$/.test(repo)) return null;
+    return { owner, repo };
+  }
+
   function openSyncModal() {
     const config = getSyncConfig();
     $('sync-title').textContent = config ? '更新同步設定' : '設定 GitHub 同步';
@@ -824,26 +856,33 @@
     $('sync-token').placeholder = config ? '已儲存（要更換才輸入新權杖）' : 'github_pat_...';
     $('sync-error').textContent = '';
     $('sync-save-btn').textContent = config ? '儲存並重新同步' : '儲存並同步';
-    $('sync-repo-name').textContent = config ? `${config.owner}/${config.repo}` : `${SYNC_OWNER}/${SYNC_REPO}`;
+    $('sync-repo-input').value = config ? `${config.owner}/${config.repo}` : `${SYNC_OWNER}/${SYNC_REPO}`;
     $('sync-token-link').href = SYNC_TOKEN_URL;
     openModal('sync-modal');
   }
 
   function saveSyncSettings() {
     const current = getSyncConfig();
+    const parsedRepo = parseSyncRepo($('sync-repo-input').value);
+    if (!parsedRepo) {
+      $('sync-error').textContent = '請輸入「GitHub 帳號／倉庫名稱」，例如 stansu/xiaojizhang-data';
+      $('sync-repo-input').focus();
+      return;
+    }
     const token = $('sync-token').value.trim();
     if (!token && !current) {
       $('sync-error').textContent = '請輸入 Personal Access Token';
       $('sync-token').focus();
       return;
     }
+    const repoChanged = !current || current.owner !== parsedRepo.owner || current.repo !== parsedRepo.repo;
     const next = {
       token: token || current.token,
-      owner: current ? current.owner : SYNC_OWNER,
-      repo: current ? current.repo : SYNC_REPO,
-      branch: current ? current.branch : SYNC_BRANCH,
-      path: current ? current.path : SYNC_PATH,
-      lastSyncAt: current ? current.lastSyncAt : null,
+      owner: parsedRepo.owner,
+      repo: parsedRepo.repo,
+      branch: current && !repoChanged ? current.branch : null,
+      path: current && !repoChanged ? current.path : SYNC_PATH,
+      lastSyncAt: current && !repoChanged ? current.lastSyncAt : null,
     };
     try {
       writeSyncConfig(next);
@@ -902,6 +941,8 @@
     syncRuntime.error = '';
     renderSyncSettings();
     try {
+      const repoInfo = await assertRepoAccess(config);
+      if (!config.branch) config.branch = repoInfo.default_branch || 'main';
       let outcome = null;
       for (let attempt = 0; attempt < 4; attempt += 1) {
         const remote = await fetchRemoteState(config);

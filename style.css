@@ -1060,10 +1060,15 @@ h1 {
   margin-bottom: 4px;
 }
 
-.sync-help .link-btn {
+.sync-help .link-btn,
+.sync-field-hint .link-btn {
   display: inline-block;
   padding: 0;
   text-decoration: none;
+}
+
+.sync-field-hint {
+  margin: -4px 0 12px;
 }
 
 .button-row {

@@ -146,7 +146,7 @@
           <div class="sync-actions">
             <button type="button" class="btn btn--primary" id="sync-setup-btn">設定同步</button>
             <button type="button" class="btn btn--primary" id="sync-now-btn" hidden>立即同步</button>
-            <button type="button" class="btn btn--ghost" id="sync-edit-btn" hidden>權杖設定</button>
+            <button type="button" class="btn btn--ghost" id="sync-edit-btn" hidden>同步設定</button>
           </div>
           <p class="hint" id="sync-message" hidden></p>
           <button type="button" class="btn btn--danger-text btn--block" id="sync-remove-btn" hidden>移除同步設定</button>
@@ -219,7 +219,7 @@
           <button type="button" class="btn btn--primary btn--block" id="install-btn" hidden>安裝 App</button>
         </section>
 
-        <p class="app-foot">小記帳 v1.1 · 離線可用 · 同步可選用</p>
+        <p class="app-foot">小記帳 v1.2 · 離線可用 · 同步可選用</p>
       </section>
     </main>
 
@@ -365,8 +365,13 @@
     <div class="modal__backdrop" data-close="sync-modal"></div>
     <div class="modal__panel dialog sync-dialog" role="dialog" aria-modal="true" aria-labelledby="sync-title">
       <h2 id="sync-title">設定 GitHub 同步</h2>
-      <p class="hint">資料會存在你的 GitHub 私人資料庫：<strong id="sync-repo-name">stansu/xiaojizhang-data</strong>。手機和電腦各輸入一次權杖即可，資料不會上傳到其他地方。</p>
+      <p class="hint">資料會存在你的 GitHub 私人資料庫；手機和電腦設定同一個資料庫與權杖即可。</p>
       <form id="sync-form" novalidate>
+        <label class="field">
+          <span>私人資料庫（GitHub 帳號／倉庫名稱）</span>
+          <input id="sync-repo-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="你的GitHub帳號/xiaojizhang-data">
+        </label>
+        <p class="hint sync-field-hint">這個 App 預設連到 <strong>stansu/xiaojizhang-data</strong>。如果你要用自己的 GitHub，請先建立一個 <strong>Private repository</strong>，再把這欄改成「你的帳號／倉庫名稱」。<a class="link-btn" href="https://github.com/new?name=xiaojizhang-data&amp;visibility=private" target="_blank" rel="noopener">建立私人資料庫 ›</a></p>
         <label class="field">
           <span>Personal Access Token</span>
           <input id="sync-token" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_...">
@@ -375,14 +380,14 @@
           <div class="form-label">怎麼建立權杖？</div>
           <ol class="sync-steps">
             <li>到 GitHub 的 Fine-grained personal access tokens 頁面，按「Generate new token」。</li>
-            <li>Repository access 選「Only select repositories」，只勾選這個私人資料庫。</li>
+            <li>Repository access 選「Only select repositories」，只勾選你上面填的私人資料庫。</li>
             <li>Repository permissions → Contents 選「Read and write」。</li>
             <li>Generate token，複製後貼到上面的欄位。</li>
           </ol>
-          <a class="link-btn" id="sync-token-link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">開啟 GitHub 權杖設定 ›</a>
+          <a class="link-btn" id="sync-token-link" href="https://github.com/settings/personal-access-tokens/new?name=xiaojizhang-sync&amp;description=For+the+xiaojizhang+ledger+app&amp;contents=write&amp;expires_in=90" target="_blank" rel="noopener">開啟 GitHub 權杖設定 ›</a>
         </div>
         <p class="field-error" id="sync-error" role="alert"></p>
-        <p class="hint">權杖只會儲存在這台裝置的瀏覽器，用來讀寫你的私人資料庫。請勿在共用裝置上使用。</p>
+        <p class="hint">權杖只會儲存在這台裝置的瀏覽器，用來讀寫你的私人資料庫。如果換了資料庫，請使用對應的權杖；請勿在共用裝置上使用。</p>
         <div class="dialog__actions">
           <button type="button" class="btn btn--ghost" data-close="sync-modal">取消</button>
           <button type="submit" class="btn btn--primary" id="sync-save-btn">儲存並同步</button>

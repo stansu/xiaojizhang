@@ -38,27 +38,30 @@
 
 ![GitHub 同步設定](preview/sync.png)
 
-同步資料放在你的私人倉庫 **`stansu/xiaojizhang-data`**，檔案是 `sync.json`。App 會透過 GitHub Contents API 讀寫，資料不經過其他服務。
+同步資料會存在你設定的 GitHub **Private repository** 裡，檔案是 `sync.json`。App 透過 GitHub Contents API 讀寫，不經過其他服務。
+
+這個 App 預設連到 `stansu/xiaojizhang-data`。如果你要把 App 分享給別人，或想用自己的 GitHub：每個人建立自己的 Private repository，設定時在「私人資料庫」欄填自己的「帳號／倉庫名稱」。別人沒有你的權杖就無法存取你的倉庫，他們的資料也不會進到你的倉庫。
 
 ### 第一次設定（每台裝置做一次）
 
-1. 打開 App 的「設定 → GitHub 同步 → 設定同步」。
-2. 按「開啟 GitHub 權杖設定」，登入 GitHub。
-3. 建立 **Fine-grained personal access token**：
-   - Repository access：**Only select repositories**，只選 `xiaojizhang-data`
+1. 準備一個 **Private** repository，例如 `xiaojizhang-data`。還沒有的話，App 設定視窗有「建立私人資料庫」連結。
+2. 打開 App 的「設定 → GitHub 同步 → 設定同步」，在「私人資料庫」填入「GitHub 帳號／倉庫名稱」；以這個 App 為例是 `stansu/xiaojizhang-data`。
+3. 按「開啟 GitHub 權杖設定」，登入 GitHub，建立 **Fine-grained personal access token**：
+   - Repository access：**Only select repositories**，只選你的私人資料庫
    - Repository permissions → **Contents：Read and write**
    - 可設定到期日；到期後要重新產生權杖
 4. 複製 `github_pat_...`，貼到 App，按「儲存並同步」。
-5. 手機和電腦各設定一次；兩台可以使用同一個權杖，或各自建立。
+5. 手機和電腦各設定一次；兩台使用同一個資料庫，可以使用同一個權杖，或各自建立。
 
 注意：
 
+- App 會拒絕同步到 **Public** repository，避免記賬資料意外公開。
 - 權杖只儲存在該裝置的瀏覽器 localStorage，不會寫進備份檔，也不會公開；請不要在共用裝置上使用。
 - 同步開啟後：修改資料後會自動上傳；開啟 App、回到前景或每分鐘也會檢查遠端；也可以按「立即同步」。
 - 合併規則：兩邊新增、編輯的資料會合併，同一筆以較新的修改時間為準；刪除會同步到其他裝置。
 - **清除所有資料**或**還原備份**是整份取代，其他同步裝置也會套用這份結果；操作前會再有確認，建議先備份。
 - 「移除同步設定」只會停止這台裝置同步，GitHub 私人倉庫裡的資料不會被刪除。
-- 請不要把 `xiaojizhang-data` 改成 Public。
+- 要分享給別人用：對方使用自己的 GitHub 帳號、自己的 Private repository 與自己的權杖；不要把權杖給對方。
 
 ## 在本機開啟
 
@@ -84,7 +87,7 @@ python3 -m http.server 4173
 ## 資料與隱私
 
 - 沒有開啟同步時，所有帳戶、分類、紀錄都存在瀏覽器的 `localStorage`（鍵名 `xiaojizhang.v1`），不會上傳。
-- 開啟 GitHub 同步後，記賬資料（含已刪除項目的同步標記）會存在你的私人倉庫 `stansu/xiaojizhang-data`；能讀寫它的只有你的 GitHub 帳號和持有的權杖。資料沒有額外端對端加密。
+- 開啟 GitHub 同步後，記賬資料（含已刪除項目的同步標記）會存在你設定的私人倉庫（例如 `stansu/xiaojizhang-data`）；能讀寫它的只有你的 GitHub 帳號和持有的權杖。資料沒有額外端對端加密。
 - 清除瀏覽器網站資料、換瀏覽器或換手機前，請先到「設定 → 資料 → 備份 JSON」。備份檔包含記賬資料，**不包含**同步權杖。
 - 信用卡帳戶：消費記為負餘額（欠款），不是「可用額度」。
 
@@ -114,4 +117,4 @@ ledger/
 
 ---
 
-小記帳 v1.1 · 離線可用 · 資料由你掌控
+小記帳 v1.2 · 離線可用 · 資料由你掌控
