@@ -1215,6 +1215,10 @@ h1 {
 }
 
 /* ---------- 底部導覽與按鈕 ---------- */
+.side-brand {
+  display: none;
+}
+
 .tabbar {
   position: fixed;
   bottom: 0;
@@ -1589,6 +1593,224 @@ h1 {
     padding: 12px 10px;
   }
 
+}
+
+/* ---------- 電腦版排版 ---------- */
+@media (min-width: 960px) {
+  #app {
+    max-width: none;
+    margin: 0;
+    padding: 0 40px 64px calc(236px + 44px);
+  }
+
+  #main {
+    max-width: 1120px;
+    margin: 0 auto;
+  }
+
+  .page-head {
+    padding: 36px 0 18px;
+  }
+
+  .page-head--simple {
+    padding-bottom: 20px;
+  }
+
+  h1 {
+    font-size: 32px;
+  }
+
+  /* 左側導覽 */
+  .tabbar {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    width: 236px;
+    max-width: none;
+    height: 100dvh;
+    padding: 28px 20px 100px;
+    border-top: 0;
+    border-right: 1px solid var(--line);
+    background: var(--surface);
+    transform: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .side-brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin: 0 4px 30px;
+  }
+
+  .side-brand__mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #12a67d 0%, #09654d 100%);
+    box-shadow: 0 8px 18px rgba(9, 102, 75, 0.25);
+    color: #fff;
+    font-size: 20px;
+    font-weight: 800;
+  }
+
+  .side-brand__text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+  }
+
+  .side-brand__text strong {
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+  }
+
+  .side-brand__text small {
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .tab {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    font-size: 14px;
+  }
+
+  .tab svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .tab:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .tab.is-active {
+    background: var(--brand-soft);
+    color: var(--brand);
+  }
+
+  .fab {
+    left: 20px;
+    right: auto;
+    bottom: 24px;
+    width: calc(236px - 40px);
+    height: 50px;
+    justify-content: center;
+    border-radius: 16px;
+  }
+
+  .toast {
+    bottom: 32px;
+    left: calc(50% + 118px);
+  }
+
+  /* 總覽：左邊摘要／帳戶，右邊最近紀錄 */
+  .home-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: 30px;
+    align-items: start;
+  }
+
+  .home-secondary > .section-head:first-child {
+    margin-top: 0;
+  }
+
+  .account-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  /* 統計：圓餅圖與每日趨勢並排 */
+  .view[data-view="stats"] > .segmented--view {
+    max-width: 340px;
+  }
+
+  .stats-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  .stats-layout .chart-card {
+    margin-bottom: 0;
+  }
+
+  .stats-side .card {
+    margin-bottom: 18px;
+  }
+
+  .donut {
+    width: 220px;
+    height: 220px;
+  }
+
+  .bar__track {
+    height: 150px;
+  }
+
+  .stats-note {
+    margin-top: 12px;
+  }
+
+  /* 明細頁限制行寬，避免長列表過度拉寬 */
+  .view[data-view="detail"] {
+    max-width: 900px;
+    margin: 0 auto;
+  }
+
+  /* 設定卡片兩欄流動排列 */
+  .settings-grid {
+    column-count: 2;
+    column-gap: 24px;
+  }
+
+  .settings-grid > .card {
+    -webkit-column-break-inside: avoid;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    margin: 0 0 20px;
+  }
+
+  /* 記一筆與確認框改為置中對話框 */
+  .sheet {
+    align-self: center;
+    width: min(calc(100% - 48px), 600px);
+    padding: 22px 24px 24px;
+    border-radius: 24px;
+    transform: translateY(14px) scale(0.98);
+  }
+
+  .modal.is-open .sheet {
+    transform: none;
+  }
+
+  .sheet__grab {
+    display: none;
+  }
+
+  .modal__panel {
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

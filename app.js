@@ -2147,7 +2147,7 @@
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js?v=1.5').catch((error) => {
+      navigator.serviceWorker.register('sw.js?v=1.6').catch((error) => {
         console.warn('Service Worker 註冊失敗', error);
       });
     });

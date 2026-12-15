@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=1.5">
+  <link rel="stylesheet" href="style.css?v=1.6">
 </head>
 <body>
   <div id="app">
@@ -32,36 +32,42 @@
           </div>
         </header>
 
-        <section class="summary-card" aria-label="本月收支摘要">
-          <div class="summary-card__top">
-            <span class="summary-card__label">當月支出</span>
-            <span class="summary-card__count" id="home-count">0 筆</span>
-          </div>
-          <div class="summary-card__amount" id="home-expense">NT$0</div>
-          <div class="summary-card__row">
-            <div>
-              <span>收入</span>
-              <strong id="home-income">NT$0</strong>
-            </div>
-            <div>
-              <span>結餘</span>
-              <strong id="home-balance">NT$0</strong>
-            </div>
-          </div>
-        </section>
-        <p class="hint summary-note" id="home-excluded" hidden></p>
+        <div class="home-layout">
+          <div class="home-primary">
+            <section class="summary-card" aria-label="本月收支摘要">
+              <div class="summary-card__top">
+                <span class="summary-card__label">當月支出</span>
+                <span class="summary-card__count" id="home-count">0 筆</span>
+              </div>
+              <div class="summary-card__amount" id="home-expense">NT$0</div>
+              <div class="summary-card__row">
+                <div>
+                  <span>收入</span>
+                  <strong id="home-income">NT$0</strong>
+                </div>
+                <div>
+                  <span>結餘</span>
+                  <strong id="home-balance">NT$0</strong>
+                </div>
+              </div>
+            </section>
+            <p class="hint summary-note" id="home-excluded" hidden></p>
 
-        <div class="section-head">
-          <h2>帳戶 <span class="unit" id="home-currency">NT$</span></h2>
-          <button type="button" class="link-btn" data-go="settings">管理</button>
-        </div>
-        <div class="account-strip" id="home-accounts" aria-label="帳戶餘額"></div>
+            <div class="section-head">
+              <h2>帳戶 <span class="unit" id="home-currency">NT$</span></h2>
+              <button type="button" class="link-btn" data-go="settings">管理</button>
+            </div>
+            <div class="account-strip" id="home-accounts" aria-label="帳戶餘額"></div>
+          </div>
 
-        <div class="section-head">
-          <h2>最近紀錄</h2>
-          <button type="button" class="link-btn" data-go="detail">查看全部</button>
+          <div class="home-secondary">
+            <div class="section-head">
+              <h2>最近紀錄</h2>
+              <button type="button" class="link-btn" data-go="detail">查看全部</button>
+            </div>
+            <ul class="tx-list" id="home-recent"></ul>
+          </div>
         </div>
-        <ul class="tx-list" id="home-recent"></ul>
       </section>
 
       <!-- 明細 -->
@@ -109,24 +115,28 @@
           <button type="button" data-stats-type="income">收入</button>
         </div>
 
-        <section class="card chart-card">
-          <div class="section-head section-head--inside">
-            <h2>分類佔比</h2>
-          </div>
-          <div class="chart-wrap" id="stats-chart"></div>
-          <ul class="legend" id="stats-legend"></ul>
-        </section>
+        <div class="stats-layout">
+          <section class="card chart-card">
+            <div class="section-head section-head--inside">
+              <h2>分類佔比</h2>
+            </div>
+            <div class="chart-wrap" id="stats-chart"></div>
+            <ul class="legend" id="stats-legend"></ul>
+          </section>
 
-        <section class="card">
-          <div class="section-head section-head--inside">
-            <h2>每日趨勢</h2>
-            <span class="muted" id="stats-bars-caption"></span>
-          </div>
-          <div class="bars" id="stats-bars"></div>
-        </section>
+          <div class="stats-side">
+            <section class="card">
+              <div class="section-head section-head--inside">
+                <h2>每日趨勢</h2>
+                <span class="muted" id="stats-bars-caption"></span>
+              </div>
+              <div class="bars" id="stats-bars"></div>
+            </section>
 
-        <div class="metric-grid" id="stats-mini"></div>
-        <p class="hint stats-note" id="stats-excluded" hidden></p>
+            <div class="metric-grid" id="stats-mini"></div>
+            <p class="hint stats-note" id="stats-excluded" hidden></p>
+          </div>
+        </div>
       </section>
 
       <!-- 設定 -->
@@ -139,6 +149,7 @@
           <span class="pill-count pill-count--soft">資料由你掌控</span>
         </header>
 
+        <div class="settings-grid">
         <section class="card" id="sync-card">
           <div class="section-head section-head--inside">
             <h2>GitHub 同步</h2>
@@ -223,8 +234,9 @@
           <p class="hint" id="install-hint">把「小記帳」加到主畫面後，就能像一般 App 一樣全螢幕、離線使用。</p>
           <button type="button" class="btn btn--primary btn--block" id="install-btn" hidden>安裝 App</button>
         </section>
+        </div>
 
-        <p class="app-foot">小記帳 v1.5 · 離線可用 · 同步可選用</p>
+        <p class="app-foot">小記帳 v1.6 · 離線可用 · 同步可選用</p>
       </section>
     </main>
 
@@ -234,6 +246,13 @@
     </button>
 
     <nav class="tabbar" aria-label="主要導覽">
+      <div class="side-brand" aria-hidden="true">
+        <span class="side-brand__mark">記</span>
+        <span class="side-brand__text">
+          <strong>小記帳</strong>
+          <small>個人記賬本</small>
+        </span>
+      </div>
       <button type="button" class="tab is-active" data-tab="home" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5.5 9.5V20h13V9.5"></path><path d="M9.5 20v-5.5h5V20"></path></svg>
         <span>總覽</span>
@@ -420,6 +439,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.5" defer></script>
+  <script src="app.js?v=1.6" defer></script>
 </body>
 </html>
