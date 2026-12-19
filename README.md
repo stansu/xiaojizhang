@@ -1,121 +1,136 @@
-# 小記帳 — 手機與電腦記賬 PWA
+# Xiaojizhang — Expense tracker PWA
 
-線上版：<https://stansu.github.io/xiaojizhang/>
+> 🌐 English | [繁體中文](README.zh-TW.md)
 
-手機和電腦都能安裝、離線使用；可選擇透過自己的 GitHub 私人資料倉庫，讓兩邊共用同一份記賬資料。
+**Live: <https://stansu.github.io/xiaojizhang/>**
 
-![總覽畫面](preview/home.png)
+Installable on phones and desktops, works offline, and can optionally sync through your own private GitHub repository.
 
-## 功能
+![Overview screen](preview/home.png)
 
-- **快速記一筆**：金額、支出／收入、分類、帳戶、日期、備註，一頁完成。
-- **分類與統計**：每月收支摘要、分類圓環圖、每日趨勢柱狀圖、平均與最大筆。
-- **多帳戶**：現金、銀行、信用卡；可自訂帳戶名稱、類型與初始餘額。
-- **明細管理**：依月份、收支類型篩選，可搜尋備註／分類／帳戶／金額；點一下即可編輯或刪除。
-- **CSV 匯出**：匯出全部或當月紀錄，含中文表頭與 BOM，Excel 可直接開啟。
-- **備份與還原**：JSON 完整備份；可選擇「還原」覆蓋目前資料，或「合併匯入」保留本機資料再加入檔案內容。
-- **自訂分類**：新增、改名、換 emoji、設定支出或收入；可勾選「不計入收支統計」（適合轉帳、提款、信用卡還款），仍會保留在明細並影響帳戶餘額；被使用的分類不可直接刪除。
-- **GitHub 私人同步（選用）**：手機、電腦共用資料，自動合併與同步刪除；使用自己的 GitHub 私人倉庫，不需要另外的後端或月費。
-- **離線可用**：Service Worker 快取 App 資產；安裝後無網路也能記賬。
-- **深色模式**：跟隨系統自動切換。
-- **手機優先**：底部導覽、大按鈕、支援安全區域（瀏海／手勢列），320px 小螢幕也測過。
-- **電腦版排版**：寬螢幕自動切換成左側導覽、總覽與統計雙欄、設定卡片兩欄，記一筆改為置中對話框。
+## Features
 
-## 畫面
+- **Quick entry** — amount, expense/income, category, account, date and note on one page.
+- **Categories and statistics** — monthly summary, category donut, daily trend bars, average and largest transaction.
+- **Multiple accounts** — cash, bank, credit card; custom names, types and opening balances.
+- **Transaction list** — filter by month and type; search notes, categories, accounts and amounts; tap to edit or delete.
+- **CSV export** — all or one month, with Chinese headers and a BOM so Excel opens it cleanly.
+- **Backup and restore** — full JSON backup; restore replaces current data or merge-import keeps local data and adds the file.
+- **Custom categories** — add, rename, change emoji, set expense/income; mark **excluded from statistics** (for transfers, withdrawals, card repayments) while keeping the row and balance effect; categories in use cannot be deleted.
+- **Optional GitHub private sync** — phones and computers share one dataset with automatic merge and delete propagation, using your own private repository; no extra backend or monthly fee.
+- **Offline** — Service Worker caches app assets; works without a network after installation.
+- **Dark mode** — follows the system.
+- **Mobile first** — bottom navigation, large buttons, safe-area support, tested down to 320 px.
+- **Desktop layout** — wide screens switch to left navigation, two-column overview/statistics and settings cards; the entry form becomes a centred dialog.
 
-| 總覽 | 記一筆 |
+## Screens
+
+| Overview | Entry |
 | --- | --- |
-| ![總覽](preview/home.png) | ![記一筆](preview/entry.png) |
+| ![Overview](preview/home.png) | ![Entry](preview/entry.png) |
 
-| 明細 | 統計 |
+| Details | Statistics |
 | --- | --- |
-| ![明細](preview/detail.png) | ![統計](preview/stats.png) |
+| ![Details](preview/detail.png) | ![Statistics](preview/stats.png) |
 
-| 設定 | 深色模式 |
+| Settings | Dark mode |
 | --- | --- |
-| ![設定](preview/settings.png) | ![深色模式](preview/home-dark.png) |
+| ![Settings](preview/settings.png) | ![Dark mode](preview/home-dark.png) |
 
-## GitHub 私人同步（選用）
+## GitHub private sync (optional)
 
-![GitHub 同步設定](preview/sync.png)
+![GitHub sync settings](preview/sync.png)
 
-同步資料會存在你設定的 GitHub **Private repository** 裡，檔案是 `sync.json`。App 透過 GitHub Contents API 讀寫，不經過其他服務。
+Sync data is stored as `sync.json` in a **private repository** you choose. The app uses the GitHub Contents API directly; no third-party service is involved.
 
-這個 App 預設連到 `stansu/xiaojizhang-data`。如果你要把 App 分享給別人，或想用自己的 GitHub：每個人建立自己的 Private repository，設定時在「私人資料庫」欄填自己的「帳號／倉庫名稱」。別人沒有你的權杖就無法存取你的倉庫，他們的資料也不會進到你的倉庫。
+The app defaults to `stansu/xiaojizhang-data`. To use your own account, create a private repository and enter `owner/repo` in **Private database** in the app.
 
-### 第一次設定（每台裝置做一次）
+### First-time setup (per device)
 
-1. 準備一個 **Private** repository，例如 `xiaojizhang-data`。還沒有的話，App 設定視窗有「建立私人資料庫」連結。
-2. 打開 App 的「設定 → GitHub 同步 → 設定同步」，在「私人資料庫」填入「GitHub 帳號／倉庫名稱」；以這個 App 為例是 `stansu/xiaojizhang-data`。
-3. 按「開啟 GitHub 權杖設定」，登入 GitHub，建立 **Fine-grained personal access token**：
-   - Repository access：**Only select repositories**，只選你的私人資料庫
-   - Repository permissions → **Contents：Read and write**
-   - 可設定到期日；到期後要重新產生權杖
-4. 複製 `github_pat_...`，貼到 App，按「儲存並同步」。
-5. 手機和電腦各設定一次；兩台使用同一個資料庫，可以使用同一個權杖，或各自建立。
+1. Create a **private** repository, e.g. `xiaojizhang-data` (the settings dialog has a link to create one).
+2. Open **Settings → GitHub sync → Set up sync**, enter `GitHub account/repository`.
+3. Open the GitHub token settings link and create a **Fine-grained personal access token**:
+   - Repository access: **Only select repositories** → your private data repository
+   - Repository permissions → **Contents: Read and write**
+   - Optionally set an expiry; regenerate when it expires
+4. Copy the `github_pat_...` token, paste it into the app, and press **Save and sync**.
+5. Repeat on each device; they can share one token or each use their own.
 
-注意：
+Notes:
 
-- App 會拒絕同步到 **Public** repository，避免記賬資料意外公開。
-- 權杖只儲存在該裝置的瀏覽器 localStorage，不會寫進備份檔，也不會公開；請不要在共用裝置上使用。
-- 同步開啟後：修改資料後會自動上傳；開啟 App、回到前景或每分鐘也會檢查遠端；也可以按「立即同步」。
-- 合併規則：兩邊新增、編輯的資料會合併，同一筆以較新的修改時間為準；刪除會同步到其他裝置。
-- **清除所有資料**或**還原備份**是整份取代，其他同步裝置也會套用這份結果；操作前會再有確認，建議先備份。
-- 「移除同步設定」只會停止這台裝置同步，GitHub 私人倉庫裡的資料不會被刪除。
-- 要分享給別人用：對方使用自己的 GitHub 帳號、自己的 Private repository 與自己的權杖；不要把權杖給對方。
+- The app refuses to sync to a **public** repository, so financial data cannot be exposed by accident.
+- The token is stored only in this device's `localStorage`; it is not written into backups or uploaded anywhere. Do not use sync on a shared device.
+- While sync is on: changes upload automatically; opening or returning to the app and every minute it checks the remote; there is also **Sync now**.
+- Merge rules: additions and edits from both sides are merged; for the same transaction the newer modification time wins; deletions propagate to other devices.
+- **Clear all data** and **Restore backup** replace the whole dataset on every synced device; both ask for confirmation. Back up first.
+- **Remove sync settings** only stops syncing on this device; the GitHub repository data is not deleted.
+- To share the app: the other person uses their own GitHub account, private repository and token. Never share your token.
 
-## 在本機開啟
+## Run locally
 
-需要 Python 3（或其他任何靜態伺服器）：
+Requires Python 3 (or any static server):
 
 ```bash
-cd ledger
 python3 -m http.server 4173
 ```
 
-- 電腦或同一部手機開：<http://127.0.0.1:4173/>
-- 同一區網的其他裝置：把 `127.0.0.1` 換成電腦的區網 IP。  
-  注意：Service Worker／安裝 App 需要 HTTPS 或 localhost；用區網 IP 的 `http` 只能線上使用，不能離線。
+- On this computer or phone: <http://127.0.0.1:4173/>
+- Other devices on the LAN: replace `127.0.0.1` with the computer's LAN IP.  
+  Note: Service Worker / installation needs HTTPS or localhost; over a LAN IP with plain HTTP the app works online only.
 
-## 安裝到主畫面
+## Install to the home screen
 
-- **Android / Chrome**：打開網址 → 右上角選單 →「安裝應用程式」或「加到主畫面」。
-- **iPhone / Safari**：打開網址 → 分享按鈕 →「加入主畫面」。
-- 也可以從 App 的「設定 → 安裝到主畫面」查看提示；Chrome 支援時會直接顯示「安裝 App」按鈕。
+- **Android / Chrome:** open the URL → menu → **Install app** or **Add to Home screen**.
+- **iPhone / Safari:** open the URL → Share → **Add to Home Screen**.
+- The app's **Settings → Install to home screen** also shows a prompt, and Chrome may show an **Install app** button.
 
-安裝後會以全螢幕 App 模式開啟，並由 Service Worker 提供離線啟動。
+After installation it opens full-screen and the Service Worker provides offline start.
 
-## 資料與隱私
+## Data and privacy
 
-- 沒有開啟同步時，所有帳戶、分類、紀錄都存在瀏覽器的 `localStorage`（鍵名 `xiaojizhang.v1`），不會上傳。
-- 開啟 GitHub 同步後，記賬資料（含已刪除項目的同步標記）會存在你設定的私人倉庫（例如 `stansu/xiaojizhang-data`）；能讀寫它的只有你的 GitHub 帳號和持有的權杖。資料沒有額外端對端加密。
-- 清除瀏覽器網站資料、換瀏覽器或換手機前，請先到「設定 → 資料 → 備份 JSON」。備份檔包含記賬資料，**不包含**同步權杖。
-- 信用卡帳戶：消費記為負餘額（欠款），不是「可用額度」。
+- Without sync, accounts, categories and records live in the browser's `localStorage` (`xiaojizhang.v1`) and are never uploaded.
+- With GitHub sync, financial data (including deletion markers) lives in your private repository; only your GitHub account and tokens can read/write it. There is no extra end-to-end encryption.
+- Before clearing site data or changing phones, use **Settings → Data → Backup JSON**. The backup contains data but **not** the sync token.
+- Credit-card accounts: spending is recorded as a negative balance (debt), not available credit.
 
-## 開發與結構
+## Development and structure
 
-純靜態網站，沒有建置步驟，也不需要安裝任何 npm 套件。
+A pure static site with no build step and no npm packages.
 
 ```text
-ledger/
-├── index.html              App 外殼與所有畫面
-├── style.css               手機優先樣式、電腦版排版、深色模式
-├── app.js                  記賬邏輯、同步合併、匯入匯出
-├── manifest.webmanifest     PWA 設定
-├── sw.js                   離線快取
-├── icons/                  App 圖示（含 maskable 與 Apple Touch Icon）
-├── preview/                README 用的畫面截圖
-└── README.md
+index.html              app shell and all screens
+style.css               mobile-first styles, desktop layout, dark mode
+app.js                  ledger logic, sync merging, import/export
+manifest.webmanifest    PWA manifest
+sw.js                   offline cache
+icons/                  app icons (maskable + Apple Touch Icon)
+preview/                README screenshots
 ```
 
-更新網站內容後，記得同時把 `sw.js` 的 `CACHE_NAME` 與 `index.html`／`app.js` 裡的 `?v=` 版本往上加（例如 `?v=1.6`），讓已安裝的 App 立即抓到新的 JS/CSS，並換到新快取。
+After changing assets, bump `CACHE_NAME` in `sw.js` and the `?v=` versions in `index.html` / `app.js` so installed apps pick up the new files and cache.
 
-## 相容性
+## Compatibility
 
-- 建議使用近兩年的 Chrome、Edge、Safari。
-- 離線與安裝功能需要 **HTTPS**（或本機 `localhost`）。
-- 沒有後端；同步是選用的 GitHub 私人資料庫功能，需要建立一次存取權杖。
+- Recent Chrome, Edge and Safari are recommended.
+- Offline/install need **HTTPS** (or localhost).
+- No backend; sync is an optional private-GitHub feature and requires a token.
+
+## Tests and verification
+
+There are no automated tests yet. Manual verification checklist (check the browser console is error-free):
+
+1. Add an expense and an income; reload and confirm both persist.
+2. Switch months, filter by type, search a note; totals match the list.
+3. Edit and delete a transaction; overview, account balances and statistics update.
+4. Export CSV and JSON backup; test restore and merge import.
+5. Add a custom category marked **excluded from statistics**; it stays in the list but is excluded from totals.
+6. In Chrome DevTools → Application → Service Workers, confirm registration; go offline, reload, and confirm the app opens.
+7. With GitHub sync enabled: add/edit/delete on two devices and confirm merge/delete propagation; confirm public repositories are rejected.
+
+## License
+
+No license file yet. See the repository for the current status.
 
 ---
 
-小記帳 v1.6 · 離線可用 · 資料由你掌控
+Xiaojizhang v1.6 · offline · your data, your control
